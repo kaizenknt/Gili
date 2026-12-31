@@ -103,7 +103,7 @@ pub fn renovar(antes: &[Programa], agora: Vec<Programa>) -> Vec<Programa> {
     l.extend(novos.cloned());
     l
 }
-/// "Não responde  ·  12% do processador  ·  1,4 GB"
+/// "12% do processador, 1,4 GB"
 pub fn detalhe(p: &Programa) -> String {
     if p.fechado {
         return "Fechado".into();
@@ -114,12 +114,10 @@ pub fn detalhe(p: &Programa) -> String {
     } else {
         format!("{mb:.0} MB")
     };
-    let resto = format!("{:.0}% do processador, {memoria}", p.cpu.clamp(0.0, 100.0));
     if p.travado {
-        format!("Não responde. {resto}")
-    } else {
-        resto
+        return format!("Não responde, {memoria}");
     }
+    format!("{:.0}% do processador, {memoria}", p.cpu.clamp(0.0, 100.0))
 }
 
 #[cfg(test)]
@@ -177,7 +175,7 @@ mod testes {
             travado: true,
             ..Default::default()
         };
-        assert_eq!(detalhe(&x), "Não responde. 12% do processador, 1,4 GB");
+        assert_eq!(detalhe(&x), "Não responde, 1,4 GB");
         x.travado = false;
         x.memoria = 90 << 20;
         assert_eq!(detalhe(&x), "12% do processador, 90 MB");
