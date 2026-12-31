@@ -1,0 +1,28 @@
+<Window x:Class="Ilha.DockWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Dock" Width="800" Height="110"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize"
+        FontFamily="Segoe UI Variable Text, Segoe UI" UseLayoutRounding="True">
+
+    <Window.Resources>
+        <FontFamily x:Key="Icones">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    </Window.Resources>
+
+    <!-- A parte transparente deixa os cliques passarem; só o dock é "sólido". -->
+    <Grid>
+        <Border x:Name="Fundo" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,6"
+                CornerRadius="20" Padding="10,6,10,4" Background="#B3202022"
+                BorderBrush="#33FFFFFF" BorderThickness="1"
+                AllowDrop="True" DragEnter="Dock_DragEnter" DragOver="Dock_DragEnter"
+                DragLeave="Dock_DragLeave" Drop="Dock_Drop">
+            <!-- Widgets à esquerda, apps no meio, widgets à direita -->
+            <StackPanel x:Name="Linha" Orientation="Horizontal" VerticalAlignment="Bottom">
+                <StackPanel x:Name="WidgetsAntes" Orientation="Horizontal" VerticalAlignment="Top"/>
+                <StackPanel x:Name="Itens" Orientation="Horizontal" VerticalAlignment="Bottom"/>
+                <StackPanel x:Name="WidgetsDepois" Orientation="Horizontal" VerticalAlignment="Top"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

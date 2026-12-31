@@ -1,0 +1,59 @@
+# Compila e publica uma versão a cada mudança no código. A ilha de quem usa procura a mais nova e se atualiza.
+name: Publicar
+
+on:
+  push:
+    branches: [main]
+    paths: ["IlhaRust/**", "Ilha/**", "scripts/empacotar.py", ".github/workflows/publicar.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      # Continua a contagem de antes do GitHub, que parou na 95
+      DEPOIS_DA: 95
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - name: Testes
+        working-directory: IlhaRust
+        run: cargo test -p nucleo --locked
+      - name: Ilha, em Rust
+        working-directory: IlhaRust
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo build --release --locked
+      - name: Central, em C#
+        run: dotnet publish Ilha\Ilha.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:PublishReadyToRun=true -o publicar
+      - name: Pacotes
+        run: |
+          Copy-Item IlhaRust\target\release\IlhaNativa.exe publicar\
+          Set-Content publicar\compilado.txt (Get-Date -Format o)
+          $versao = [int]$env:DEPOIS_DA + [int]$env:GITHUB_RUN_NUMBER
+          "VERSAO=$versao" >> $env:GITHUB_ENV
+          python scripts\empacotar.py publicar pacotes $versao
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Só aparece como a mais nova depois de todos os arquivos terem subido
+        run: |
+          gh release create "v$env:VERSAO" --draft --target $env:GITHUB_SHA --title "Gili $env:VERSAO" --notes-file pacotes\notas.md pacotes\gili-app.zip pacotes\gili-base.zip pacotes\Gili-instalar.zip pacotes\versao.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          gh release edit "v$env:VERSAO" --draft=false --latest
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

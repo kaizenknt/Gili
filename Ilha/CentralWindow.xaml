@@ -1,0 +1,1226 @@
+<Window x:Class="Ilha.CentralWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Central de Personalização" Width="1060" Height="720" MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
+        Background="{DynamicResource Fundo}" Foreground="{DynamicResource Texto}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
+
+    <!-- Janela sem a barra de título do Windows: o topo dela é nosso, mas arrasta e encaixa como qualquer outra -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="48" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1" CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <FontFamily x:Key="Icones">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+        <!-- Cores (as do modo claro entram pelo código, em AplicarCores) -->
+        <SolidColorBrush x:Key="Fundo" Color="#17171A"/>
+        <SolidColorBrush x:Key="Lateral" Color="#1C1C20"/>
+        <SolidColorBrush x:Key="FundoCartao" Color="#222227"/>
+        <SolidColorBrush x:Key="Campo" Color="#2C2C33"/>
+        <SolidColorBrush x:Key="CampoSobre" Color="#37373F"/>
+        <SolidColorBrush x:Key="Texto" Color="#F3F3F6"/>
+        <SolidColorBrush x:Key="Sutil" Color="#9A9AA6"/>
+        <SolidColorBrush x:Key="Acento" Color="#0A84FF"/>
+        <SolidColorBrush x:Key="AcentoSuave" Color="#260A84FF"/>
+        <SolidColorBrush x:Key="NoAcento" Color="White"/>
+        <SolidColorBrush x:Key="Contorno" Color="#2C2C33"/>
+        <SolidColorBrush x:Key="AcentoVivo" Color="#0A84FF"/>
+        <SolidColorBrush x:Key="Aura" Color="Transparent"/>
+        <!-- A opção escolhida entre várias. A cor de destaque fica para o que está ligado -->
+        <SolidColorBrush x:Key="Realce" Color="#4A4A55"/>
+
+        <!-- Contorno de quem navega pelo teclado -->
+        <Style x:Key="Foco">
+            <Setter Property="Control.Template">
+                <Setter.Value>
+                    <ControlTemplate><Border BorderBrush="{DynamicResource Acento}" BorderThickness="2" CornerRadius="11" Margin="-2"/></ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ================= NAVEGAÇÃO ================= -->
+        <Style x:Key="ItemMenu" TargetType="RadioButton">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Foco}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Sutil}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="GroupName" Value="Grupo"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Fundo" Background="Transparent" CornerRadius="11" Padding="13,10">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="Icone" Text="{TemplateBinding ToolTip}" FontFamily="{StaticResource Icones}" FontSize="16" Width="28" VerticalAlignment="Center"/>
+                                <ContentPresenter VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Fundo" Property="Background" Value="{DynamicResource FundoCartao}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Texto}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Fundo" Property="Background" Value="Transparent"/>
+                                <Setter TargetName="Icone" Property="Foreground" Value="{DynamicResource Acento}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Texto}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ToolTipService.IsEnabled" Value="False"/>
+        </Style>
+
+        <!-- Abas de cada página -->
+        <Style x:Key="Aba" TargetType="RadioButton">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Foco}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Sutil}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="GroupName" Value="Menu"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Fundo" Background="Transparent" CornerRadius="16" Padding="15,7">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Fundo" Property="Background" Value="{DynamicResource FundoCartao}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Fundo" Property="Background" Value="Transparent"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Texto}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ================= CONTROLES ================= -->
+        <!-- Chave de ligar e desligar. O texto em Tag aparece ao passar o mouse; um "i" avisa que ele existe. -->
+        <Style TargetType="CheckBox">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Foco}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Texto}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Grid Background="Transparent" MinHeight="42">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid VerticalAlignment="Center" HorizontalAlignment="Left" Margin="0,7,24,7" Background="Transparent"
+                                  ToolTip="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" ToolTipService.InitialShowDelay="250">
+                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="{TemplateBinding Content}" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="Explicacao" Grid.Column="1" Text="&#xE946;" FontFamily="{StaticResource Icones}" FontSize="12"
+                                           VerticalAlignment="Center" Margin="8,1,0,0" Foreground="{DynamicResource Sutil}" Opacity="0.75"/>
+                            </Grid>
+                            <Border x:Name="Trilho" Grid.Column="1" Width="42" Height="24" CornerRadius="12" VerticalAlignment="Center"
+                                    Background="{DynamicResource CampoSobre}">
+                                <Grid>
+                                    <Border x:Name="Cheio" Background="{DynamicResource AcentoVivo}" CornerRadius="12" Opacity="0"/>
+                                    <Ellipse x:Name="Bola" Width="18" Height="18" Fill="White" HorizontalAlignment="Left" Margin="3,0,0,0" RenderTransformOrigin="0.5,0.5">
+                                        <Ellipse.RenderTransform>
+                                            <TransformGroup><ScaleTransform x:Name="Aperto"/><TranslateTransform x:Name="Lugar"/></TransformGroup>
+                                        </Ellipse.RenderTransform>
+                                    </Ellipse>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="{x:Null}">
+                                <Setter TargetName="Explicacao" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Cheio" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.16"/>
+                                        <DoubleAnimation Storyboard.TargetName="Lugar" Storyboard.TargetProperty="X" To="18" Duration="0:0:0.26">
+                                            <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.45"/></DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Cheio" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.16"/>
+                                        <DoubleAnimation Storyboard.TargetName="Lugar" Storyboard.TargetProperty="X" To="0" Duration="0:0:0.26">
+                                            <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.45"/></DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Aperto" Storyboard.TargetProperty="ScaleX" To="0.8" Duration="0:0:0.09"/>
+                                        <DoubleAnimation Storyboard.TargetName="Aperto" Storyboard.TargetProperty="ScaleY" To="0.8" Duration="0:0:0.09"/>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Aperto" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.16"/>
+                                        <DoubleAnimation Storyboard.TargetName="Aperto" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.16"/>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Opções lado a lado (Claro | Escuro | Automático) -->
+        <Style TargetType="RadioButton">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Foco}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Sutil}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Fundo" Background="Transparent" CornerRadius="8" Padding="18,7">
+                            <ContentPresenter HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Texto}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Fundo" Property="Background" Value="{DynamicResource Realce}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Texto}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- As opções de uma Pilulas: a marca de fundo é dela -->
+        <Style x:Key="Pilula" TargetType="RadioButton">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Foco}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Sutil}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border Background="Transparent" Padding="13,5,13,6"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Texto}"/></Trigger>
+                            <Trigger Property="IsChecked" Value="True"><Setter Property="Foreground" Value="{DynamicResource Texto}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ContextMenu">
+            <Setter Property="Foreground" Value="{DynamicResource Texto}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{DynamicResource Campo}" BorderBrush="{DynamicResource CampoSobre}" BorderThickness="1" CornerRadius="12" Padding="5"><ItemsPresenter/></Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{DynamicResource Texto}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="Fundo" Background="Transparent" CornerRadius="8" Padding="12,7"><ContentPresenter ContentSource="Header"/></Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Fundo" Property="Background" Value="{DynamicResource CampoSobre}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="Botao" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Foco}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Texto}"/>
+            <Setter Property="Background" Value="{DynamicResource Campo}"/>
+            <Setter Property="Padding" Value="16,8"/>
+            <Setter Property="Margin" Value="8,0,0,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid x:Name="Fundo" RenderTransformOrigin="0.5,0.5">
+                            <Grid.RenderTransform><ScaleTransform x:Name="Aperto"/></Grid.RenderTransform>
+                            <Border Background="{TemplateBinding Background}" CornerRadius="10"/>
+                            <Border x:Name="Brilho" Background="{DynamicResource Texto}" CornerRadius="10" Opacity="0"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Brilho" Storyboard.TargetProperty="Opacity" To="0.10" Duration="0:0:0.12"/></Storyboard></BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Brilho" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2"/></Storyboard></BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Aperto" Storyboard.TargetProperty="ScaleX" To="0.95" Duration="0:0:0.08"/>
+                                        <DoubleAnimation Storyboard.TargetName="Aperto" Storyboard.TargetProperty="ScaleY" To="0.95" Duration="0:0:0.08"/>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard><Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Aperto" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.24">
+                                            <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.6"/></DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="Aperto" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.24">
+                                            <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.6"/></DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard></BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Fundo" Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="BotaoForte" TargetType="Button" BasedOn="{StaticResource Botao}">
+            <Setter Property="Background" Value="{DynamicResource AcentoVivo}"/>
+            <Setter Property="Foreground" Value="{DynamicResource NoAcento}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="BotaoJanela" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource Sutil}"/>
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Fundo" Background="Transparent" CornerRadius="8" Width="38" Height="30" Margin="2,0,0,0">
+                            <TextBlock Text="{TemplateBinding Content}" FontFamily="{StaticResource Icones}" FontSize="10"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Fundo" Property="Background" Value="{DynamicResource Campo}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Texto}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Foco}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Texto}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Fundo" Background="Transparent" CornerRadius="7" Padding="11,7" Margin="0,1">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Fundo" Property="Background" Value="{DynamicResource AcentoSuave}"/>
+                            </Trigger>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Fundo" Property="Background" Value="{DynamicResource CampoSobre}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Foco}"/>
+            <Setter Property="Width" Value="210"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Foreground" Value="{DynamicResource Texto}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Fundo" Background="{DynamicResource Campo}" CornerRadius="10">
+                                            <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Icones}" FontSize="10" Foreground="{DynamicResource Sutil}"
+                                                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,13,0"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Fundo" Property="Background" Value="{DynamicResource CampoSobre}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" IsHitTestVisible="False"
+                                              VerticalAlignment="Center" Margin="13,0,32,0"/>
+                            <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True"
+                                   Placement="Bottom" Focusable="False" PopupAnimation="Fade">
+                                <Border Background="{DynamicResource Campo}" BorderBrush="{DynamicResource CampoSobre}" BorderThickness="1"
+                                        CornerRadius="12" Padding="5" Margin="8,5,8,12" MaxHeight="320"
+                                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                                    <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.35"/></Border.Effect>
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Foreground" Value="{DynamicResource Texto}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource Texto}"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Fundo" Background="{DynamicResource Campo}" BorderBrush="Transparent" BorderThickness="1.5" CornerRadius="10" Padding="9,0">
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Fundo" Property="BorderBrush" Value="{DynamicResource Acento}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Barra de rolagem fininha -->
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="12"/>
+            <Setter Property="MinWidth" Value="12"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border Background="Transparent">
+                                                    <Border x:Name="Puxador" Background="{DynamicResource CampoSobre}" CornerRadius="3" Width="6" HorizontalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Puxador" Property="Background" Value="{DynamicResource Sutil}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ToolTip">
+            <Setter Property="Foreground" Value="{DynamicResource Texto}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Background="{DynamicResource Campo}" BorderBrush="{DynamicResource CampoSobre}" BorderThickness="1" CornerRadius="8" Padding="10,6" MaxWidth="340">
+                            <ContentPresenter>
+                                <ContentPresenter.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ================= TEXTOS E CARTÕES ================= -->
+        <Style x:Key="Descricao" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Sutil}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="2,0,0,18"/>
+        </Style>
+        <Style x:Key="Secao" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+        <Style x:Key="Dica" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Sutil}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="Cartao" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource FundoCartao}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Contorno}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="16"/>
+            <Setter Property="Padding" Value="20,12"/>
+            <Setter Property="Margin" Value="0,0,0,14"/>
+        </Style>
+        <!-- Nome à esquerda, escolha à direita -->
+        <Style x:Key="Linha" TargetType="DockPanel">
+            <Setter Property="MinHeight" Value="46"/>
+        </Style>
+        <Style x:Key="Nome" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <!-- Botão grande de ligar e desligar da página inicial -->
+        <Style x:Key="Atalho" TargetType="ToggleButton">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Foco}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Texto}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,12,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Fundo" Background="{DynamicResource FundoCartao}" CornerRadius="16" Padding="16,14">
+                            <StackPanel>
+                                <Border x:Name="Roda" Width="36" Height="36" CornerRadius="18" Background="{DynamicResource Campo}" HorizontalAlignment="Left">
+                                    <TextBlock x:Name="Icone" Text="{TemplateBinding Tag}" FontFamily="{StaticResource Icones}" FontSize="16"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Text="{TemplateBinding Content}" FontWeight="SemiBold" Margin="0,12,0,1" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="Estado" Text="Desligado" FontSize="12" Foreground="{DynamicResource Sutil}"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Fundo" Property="Opacity" Value="0.88"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Fundo" Property="Background" Value="{DynamicResource AcentoSuave}"/>
+                                <Setter TargetName="Roda" Property="Background" Value="{DynamicResource AcentoVivo}"/>
+                                <Setter TargetName="Icone" Property="Foreground" Value="{DynamicResource NoAcento}"/>
+                                <Setter TargetName="Estado" Property="Text" Value="Ligado"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid x:Name="Raiz">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="212"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ================= MENU LATERAL ================= -->
+        <Border Background="{DynamicResource Lateral}">
+            <StackPanel Margin="14,22,14,14">
+                <TextBlock Text="Central" FontSize="19" FontWeight="SemiBold" Margin="13,0,0,14"/>
+                <Grid Margin="0,0,0,14">
+                    <TextBox x:Name="TxtBusca" Background="{DynamicResource FundoCartao}" Padding="32,8,8,8" ToolTip="Procurar uma opção (Ctrl+F)" TextChanged="Busca_Mudou" PreviewKeyDown="Busca_Tecla"/>
+                    <TextBlock Text="&#xE721;" FontFamily="{StaticResource Icones}" FontSize="13" Foreground="{DynamicResource Sutil}" IsHitTestVisible="False"
+                               VerticalAlignment="Center" Margin="12,0,0,0"/>
+                    <TextBlock x:Name="DicaBusca" Text="Procurar" Foreground="{DynamicResource Sutil}" IsHitTestVisible="False" VerticalAlignment="Center" Margin="44,0,0,0"/>
+                </Grid>
+                <Grid>
+                <!-- Desliza até o item escolhido -->
+                <Border x:Name="MarcaLateral" Background="{DynamicResource AcentoSuave}" CornerRadius="11" VerticalAlignment="Top" Visibility="Hidden">
+                    <Border Background="{DynamicResource AcentoVivo}" Width="3" Height="18" CornerRadius="1.5" HorizontalAlignment="Left"/>
+                </Border>
+                <StackPanel x:Name="ListaLateral">
+                <RadioButton x:Name="GrupoInicio" Style="{StaticResource ItemMenu}" Tag="Inicio" ToolTip="&#xE80F;" Content="Início" Checked="Grupo_Checked"/>
+                <RadioButton x:Name="GrupoAparencia" Style="{StaticResource ItemMenu}" Tag="Aparencia" ToolTip="&#xE790;" Content="Aparência" Checked="Grupo_Checked"/>
+                <RadioButton x:Name="GrupoIlha" Style="{StaticResource ItemMenu}" Tag="Ilha" ToolTip="&#xE91B;" Content="Ilha" Checked="Grupo_Checked"/>
+                <RadioButton x:Name="GrupoBarra" Style="{StaticResource ItemMenu}" Tag="Barra" ToolTip="&#xE75B;" Content="Barra e dock" Checked="Grupo_Checked"/>
+                <RadioButton x:Name="GrupoMouse" Style="{StaticResource ItemMenu}" Tag="Mouse" ToolTip="&#xE962;" Content="Mouse e ícones" Checked="Grupo_Checked"/>
+                <RadioButton x:Name="GrupoDesempenho" Style="{StaticResource ItemMenu}" Tag="Desempenho" ToolTip="&#xEC4A;" Content="Desempenho" Checked="Grupo_Checked"/>
+                <RadioButton x:Name="GrupoSistema" Style="{StaticResource ItemMenu}" Tag="Sistema" ToolTip="&#xE770;" Content="Windows" Checked="Grupo_Checked"/>
+                </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Column="1" Background="{DynamicResource Aura}" IsHitTestVisible="False"/>
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- ================= TOPO ================= -->
+            <DockPanel Margin="32,14,12,0" Height="44">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                    <Button Style="{StaticResource BotaoJanela}" Content="&#xE921;" Click="Minimizar_Click"/>
+                    <Button Style="{StaticResource BotaoJanela}" Content="&#xE922;" Click="Maximizar_Click"/>
+                    <Button Style="{StaticResource BotaoJanela}" Content="&#xE8BB;" Click="Fechar_Click"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock x:Name="TxtTitulo" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <!-- A explicação da página, para quem quiser ler -->
+                    <TextBlock x:Name="DicaDaPagina" Text="&#xE946;" FontFamily="{StaticResource Icones}" FontSize="15" Foreground="{DynamicResource Sutil}"
+                               Background="Transparent" Padding="8" Margin="4,3,0,0" VerticalAlignment="Center" Visibility="Collapsed"
+                               WindowChrome.IsHitTestVisibleInChrome="True" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="60000"/>
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Abas: só as do item escolhido na lateral aparecem -->
+            <Grid x:Name="Abas" Grid.Row="1" Margin="28,8,32,0">
+                <Border x:Name="MarcaAba" Width="0" Background="{DynamicResource Campo}" CornerRadius="16" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed"/>
+                <StackPanel x:Name="AbasInicio" Visibility="Collapsed">
+                    <RadioButton x:Name="MenuInicio" Style="{StaticResource Aba}" Tag="Inicio" Content="Início" Checked="Menu_Checked"/>
+                </StackPanel>
+                <StackPanel x:Name="AbasAparencia" Orientation="Horizontal" Visibility="Collapsed">
+<RadioButton x:Name="MenuEstilos" Style="{StaticResource Aba}" Tag="Estilos" Content="Estilos" Checked="Menu_Checked"/>
+<RadioButton x:Name="MenuTemas" Style="{StaticResource Aba}" Tag="Temas" Content="Temas" Checked="Menu_Checked"/>
+<RadioButton x:Name="MenuMeusTemas" Style="{StaticResource Aba}" Tag="MeusTemas" Content="Meus temas" Checked="Menu_Checked"/>
+<RadioButton x:Name="MenuCores" Style="{StaticResource Aba}" Tag="Cores" Content="Cores" Checked="Menu_Checked"/>
+<RadioButton x:Name="MenuPapel" Style="{StaticResource Aba}" Tag="Papel" Content="Papel de parede" Checked="Menu_Checked"/>
+<RadioButton x:Name="MenuPapelVivo" Style="{StaticResource Aba}" Tag="PapelVivo" Content="Relógio na tela" Checked="Menu_Checked"/>
+</StackPanel>
+                <StackPanel x:Name="AbasIlha" Orientation="Horizontal" Visibility="Collapsed">
+<RadioButton x:Name="MenuIlha" Style="{StaticResource Aba}" Tag="Ilha" Content="Visual" Checked="Menu_Checked"/>
+<RadioButton x:Name="MenuIlhaConteudo" Style="{StaticResource Aba}" Tag="IlhaConteudo" Content="O que mostra" Checked="Menu_Checked"/>
+<RadioButton x:Name="MenuIlhaUso" Style="{StaticResource Aba}" Tag="IlhaUso" Content="Comportamento" Checked="Menu_Checked"/>
+</StackPanel>
+                <StackPanel x:Name="AbasBarra" Orientation="Horizontal" Visibility="Collapsed">
+<RadioButton x:Name="MenuBarra" Style="{StaticResource Aba}" Tag="Barra" Content="Barra de tarefas" Checked="Menu_Checked"/>
+<RadioButton x:Name="MenuIniciar" Style="{StaticResource Aba}" Tag="Iniciar" Content="Iniciar" Checked="Menu_Checked"/>
+<RadioButton x:Name="MenuWidgets" Style="{StaticResource Aba}" Tag="Widgets" Content="Dock e widgets" Checked="Menu_Checked"/>
+<RadioButton x:Name="MenuJanelas" Style="{StaticResource Aba}" Tag="Janelas" Content="Janelas" Checked="Menu_Checked"/>
+</StackPanel>
+                <StackPanel x:Name="AbasMouse" Orientation="Horizontal" Visibility="Collapsed">
+                    <RadioButton x:Name="MenuCursorSons" Style="{StaticResource Aba}" Tag="CursorSons" Content="Mouse e sons" Checked="Menu_Checked"/>
+                    <RadioButton x:Name="MenuAreaTrabalho" Style="{StaticResource Aba}" Tag="AreaTrabalho" Content="Área de trabalho" Checked="Menu_Checked"/>
+                </StackPanel>
+                <StackPanel x:Name="AbasDesempenho" Orientation="Horizontal" Visibility="Collapsed">
+<RadioButton x:Name="MenuOtimizacao" Style="{StaticResource Aba}" Tag="Otimizacao" Content="Otimização" Checked="Menu_Checked"/>
+<RadioButton x:Name="MenuJogos" Style="{StaticResource Aba}" Tag="Jogos" Content="Jogos" Checked="Menu_Checked"/>
+<RadioButton x:Name="MenuInstalar" Style="{StaticResource Aba}" Tag="Instalar" Content="Instalar" Checked="Menu_Checked"/>
+</StackPanel>
+                <StackPanel x:Name="AbasSistema" Orientation="Horizontal" Visibility="Collapsed">
+<RadioButton x:Name="MenuWindows" Style="{StaticResource Aba}" Tag="Windows" Content="Recursos" Checked="Menu_Checked"/>
+<RadioButton x:Name="MenuAoLigar" Style="{StaticResource Aba}" Tag="AoLigar" Content="Ao ligar o PC" Checked="Menu_Checked"/>
+<RadioButton x:Name="MenuAppsRemovidos" Style="{StaticResource Aba}" Tag="AppsRemovidos" Content="Apps removidos" Checked="Menu_Checked"/>
+<RadioButton x:Name="MenuDrivers" Style="{StaticResource Aba}" Tag="Drivers" Content="Drivers" Checked="Menu_Checked"/>
+<RadioButton x:Name="MenuAtualizacoes" Style="{StaticResource Aba}" Tag="Atualizacoes" Content="Atualizações" Checked="Menu_Checked"/>
+</StackPanel>
+            </Grid>
+
+            <!-- Resultados da busca, por cima da página -->
+            <Border x:Name="PainelBusca" Grid.Row="1" Grid.RowSpan="2" Panel.ZIndex="5" Background="{DynamicResource Fundo}" Visibility="Collapsed">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,14,4,8">
+                    <StackPanel x:Name="ListaBusca" Margin="32,2,28,20"/>
+                </ScrollViewer>
+            </Border>
+
+            <!-- ================= PÁGINAS ================= -->
+            <ScrollViewer x:Name="Rolagem" Focusable="False" Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="0,14,4,8">
+                <Grid x:Name="Paginas" Margin="32,2,28,76">
+
+                    <!-- ===== INÍCIO ===== -->
+                    <StackPanel x:Name="PaginaInicio" Visibility="Collapsed">
+                        <Border Style="{StaticResource Cartao}" Padding="16">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="280"/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+                                <Border x:Name="MiniaturaAtiva" Height="168"/>
+                                <StackPanel Grid.Column="1" Margin="22,4,8,0">
+                                    <TextBlock Text="Estilo em uso" Style="{StaticResource Dica}"/>
+                                    <TextBlock x:Name="TxtEstiloAtivo" FontSize="21" FontWeight="SemiBold" Margin="0,1,0,6"/>
+                                    <TextBlock x:Name="TxtDescricaoAtivo" Foreground="{DynamicResource Sutil}" TextWrapping="Wrap" MaxHeight="58" TextTrimming="CharacterEllipsis"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                        <Button Content="Trocar estilo" Style="{StaticResource BotaoForte}" Margin="0" Click="TrocarEstilo_Click"/>
+                                        <Button x:Name="BtnVoltarPadrao" Content="Voltar ao Padrão" Style="{StaticResource Botao}" Click="VoltarPadrao_Click"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Border x:Name="CartaoComoUsar" Style="{StaticResource Cartao}">
+                            <TextBlock x:Name="TxtDicaEstilo" Foreground="{DynamicResource Sutil}" FontSize="13" LineHeight="20" TextWrapping="Wrap"/>
+                        </Border>
+                        <TextBlock Text="Ligar e desligar" Style="{StaticResource Secao}" Margin="2,8,0,10"/>
+                        <UniformGrid Rows="1" Margin="0,0,-12,14">
+                            <ToggleButton x:Name="AtalhoIlha" Style="{StaticResource Atalho}" Tag="&#xE91B;" Content="Ilha" Click="Atalho_Click"/>
+                            <ToggleButton x:Name="AtalhoEscuro" Style="{StaticResource Atalho}" Tag="&#xE708;" Content="Modo escuro" Click="Atalho_Click"/>
+                            <ToggleButton x:Name="AtalhoLeve" Style="{StaticResource Atalho}" Tag="&#xEC4A;" Content="Modo Leve" Click="Atalho_Click"
+                                          ToolTip="Desliga as animações contínuas. O visual continua igual."/>
+                            <ToggleButton x:Name="AtalhoJogo" Style="{StaticResource Atalho}" Tag="&#xE7FC;" Content="Turbo em jogos" Click="Atalho_Click"
+                                          ToolTip="Muda para alto desempenho sozinho quando um jogo está em tela cheia."/>
+                        </UniformGrid>
+                        <Border Style="{StaticResource Cartao}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Mixer de volume" Style="{StaticResource Botao}" Click="AbrirMixer_Click"/>
+                                <Button DockPanel.Dock="Right" Content="Otimizar agora" Style="{StaticResource Botao}" Click="Otimizar_Click"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Deixar o PC mais solto" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Limpa arquivos temporários e libera memória." Style="{StaticResource Dica}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ===== ESTILOS ===== -->
+                    <StackPanel x:Name="PaginaEstilos" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource Descricao}" Text="Muda o jeito do sistema inteiro. O Padrão devolve o Windows como estava antes."/>
+                        <WrapPanel x:Name="ListaEstilos" Margin="0,0,-14,4"/>
+                        <Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <TextBlock Text="O estilo também muda" Style="{StaticResource Secao}" Margin="0,0,0,2"/>
+                                <CheckBox x:Name="ChkBloqueioEstilo" Content="Tela de bloqueio" Tag="Usa o papel de parede do estilo."/>
+                                <CheckBox x:Name="ChkJanelasEstilo" Content="Dentro das janelas" Tag="Botões, caixas e listas nas cores do estilo. Precisa do Windhawk com o mod UXTheme hook."/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ===== TEMAS ===== -->
+                    <StackPanel x:Name="PaginaTemas" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource Descricao}" Text="Troca cores e papel de parede de uma vez, sem mudar a barra nem o dock."/>
+                        <TextBlock Text="Paletas" Style="{StaticResource Secao}" Margin="2,0,0,10"/>
+                        <WrapPanel x:Name="ListaPaletas" Margin="0,0,-14,0"/>
+                        <CheckBox x:Name="ChkPaletaViva" Visibility="Collapsed" IsChecked="False"/>
+                        <Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <CheckBox x:Name="ChkEstiloJanelas" Content="A paleta também muda dentro das janelas" Tag="Precisa do Windhawk com o mod UXTheme hook. A primeira vez leva alguns segundos."/>
+                                <Button Content="Voltar as janelas ao normal" Style="{StaticResource Botao}" Margin="0,8,0,4" HorizontalAlignment="Left" Click="RestaurarEstiloJanelas_Click"/>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="Temas prontos" Style="{StaticResource Secao}" Margin="2,8,0,10"/>
+                        <WrapPanel x:Name="ListaTemasProntos" Margin="0,0,-14,0"/>
+                        </StackPanel>
+
+                    <StackPanel x:Name="PaginaMeusTemas" Visibility="Collapsed">
+<WrapPanel x:Name="ListaTemasSeus" Margin="0,0,-14,0"/>
+                        <Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <TextBlock x:Name="TxtSemTemas" Style="{StaticResource Dica}" Margin="0,0,0,10" Text="Gostou de como está? Dê um nome e salve."/>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Salvar tema" Style="{StaticResource Botao}" Click="SalvarTema_Click"/>
+                                    <TextBox x:Name="TxtNomeTema"/>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource Dica}" Margin="0,8,0,0" Text="Para excluir um tema seu, clique nele com o botão direito."/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Cartao}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Importar" Style="{StaticResource Botao}" Click="ImportarVisual_Click"/>
+                                <Button DockPanel.Dock="Right" Content="Exportar" Style="{StaticResource Botao}" Click="ExportarVisual_Click"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Levar o visual inteiro" FontWeight="SemiBold"/>
+                                    <TextBlock Style="{StaticResource Dica}" Margin="0,2,0,0" Text="Um arquivo com estilo, cores, imagens, ilha e apps fixados."/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+</StackPanel>
+
+<!-- ===== CORES ===== -->
+                    <StackPanel x:Name="PaginaCores" Visibility="Collapsed">
+                        <DockPanel x:Name="BtnCoresDoEstilo" Margin="0,0,0,12">
+                            <Button DockPanel.Dock="Right" Content="Cores originais do estilo" Style="{StaticResource Botao}" Click="CoresDoEstilo_Click"/>
+                            <TextBlock Style="{StaticResource Descricao}" Margin="0,0,16,0" VerticalAlignment="Center" Text="Cada estilo guarda as suas cores e o seu papel de parede: ao trocar e voltar, eles estão como você deixou."/>
+                        </DockPanel>
+                        <Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <TextBlock Text="Modo" Style="{StaticResource Secao}"/>
+                                <Border Background="{DynamicResource Campo}" CornerRadius="11" Padding="3" HorizontalAlignment="Left">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="RbClaro" GroupName="Modo" Content="Claro" Checked="Modo_Checked"/>
+                                        <RadioButton x:Name="RbEscuro" GroupName="Modo" Content="Escuro" Checked="Modo_Checked"/>
+                                        <RadioButton x:Name="RbAuto" GroupName="Modo" Content="Pelo horário" Checked="Modo_Checked"/>
+                                    </StackPanel>
+                                </Border>
+                                <StackPanel x:Name="PainelHorarios" Orientation="Horizontal" Margin="0,14,0,0" Visibility="Collapsed">
+                                    <TextBlock Text="Claro às" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBox x:Name="TxtHoraClaro" Width="74"/>
+                                    <TextBlock Text="Escuro às" VerticalAlignment="Center" Margin="22,0,8,0"/>
+                                    <TextBox x:Name="TxtHoraEscuro" Width="74"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <TextBlock Text="Cor de destaque" Style="{StaticResource Secao}" Margin="0,0,0,12"/>
+                                <WrapPanel x:Name="Amostras"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,8">
+                                    <Border x:Name="PreviaCor" Width="36" Height="36" CornerRadius="18" Margin="0,0,10,0"/>
+                                    <TextBox x:Name="TxtCorHex" Width="110"/>
+                                    <Button Content="Usar esta cor" Style="{StaticResource Botao}" Click="UsarCorHex_Click"/>
+                                    <Button Content="Pegar do papel de parede" Style="{StaticResource Botao}" Click="CorDoPapel_Click"/>
+                                </StackPanel>
+                                <CheckBox x:Name="ChkCorAutomatica" Checked="CorAutomatica_Mudou" Unchecked="CorAutomatica_Mudou"
+                                          Content="Cor automática" Tag="Acompanha o papel de parede sempre que ele muda."/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <CheckBox x:Name="ChkTransparencia" Content="Efeitos de transparência"/>
+                                <CheckBox x:Name="ChkCorNaBarra" Content="Cor no Iniciar e na barra de tarefas" Tag="Só aparece no modo escuro."/>
+                                <CheckBox x:Name="ChkCorNasJanelas" Content="Cor na barra de título das janelas"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ===== PAPEL DE PAREDE ===== -->
+                    <StackPanel x:Name="PaginaPapel" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource Descricao}" Text="Um para o modo claro e outro para o escuro."/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="14"/>
+                                <ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <Border Style="{StaticResource Cartao}" Padding="16">
+                                <StackPanel>
+                                    <Border x:Name="PreviaPapelClaro" Height="180" CornerRadius="12" Background="{DynamicResource Campo}"/>
+                                    <DockPanel Margin="2,14,0,0">
+                                        <Button DockPanel.Dock="Right" Content="Escolher" Tag="claro" Style="{StaticResource Botao}" Click="EscolherPapel_Click"/>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Modo claro" FontWeight="SemiBold"/>
+                                            <TextBlock x:Name="TxtPapelClaro" Style="{StaticResource Dica}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Grid.Column="2" Style="{StaticResource Cartao}" Padding="16">
+                                <StackPanel>
+                                    <Border x:Name="PreviaPapelEscuro" Height="180" CornerRadius="12" Background="{DynamicResource Campo}"/>
+                                    <DockPanel Margin="2,14,0,0">
+                                        <Button DockPanel.Dock="Right" Content="Escolher" Tag="escuro" Style="{StaticResource Botao}" Click="EscolherPapel_Click"/>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Modo escuro" FontWeight="SemiBold"/>
+                                            <TextBlock x:Name="TxtPapelEscuro" Style="{StaticResource Dica}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- ===== RELÓGIO NA TELA ===== -->
+                    <StackPanel x:Name="PaginaPapelVivo" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource Descricao}" Text="Relógio e frase na área de trabalho, por cima do papel de parede. Some em tela cheia."/>
+                        <WrapPanel x:Name="ListaCenas" Visibility="Collapsed"/>
+                        <Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <DockPanel Style="{StaticResource Linha}"><ComboBox x:Name="CmbRelogio" DockPanel.Dock="Right"/><TextBlock Text="Relógio" Style="{StaticResource Nome}"/></DockPanel>
+                                <DockPanel Style="{StaticResource Linha}"><ComboBox x:Name="CmbPosicaoRelogio" DockPanel.Dock="Right"/><TextBlock Text="Posição" Style="{StaticResource Nome}"/></DockPanel>
+                                <CheckBox x:Name="ChkDataNaTela" Content="Mostrar a data"/>
+                                <DockPanel Style="{StaticResource Linha}"><TextBox x:Name="TxtFraseNaTela" DockPanel.Dock="Right" Width="320"/><TextBlock Text="Frase (opcional)" Style="{StaticResource Nome}"/></DockPanel>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Visibility="Collapsed">
+                            <CheckBox x:Name="ChkPausarMaximizado"/>
+                            <ComboBox x:Name="CmbFps"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- ===== ILHA ===== -->
+                    <StackPanel x:Name="PaginaIlha" Visibility="Collapsed">
+                        <Border Style="{StaticResource Cartao}" Padding="12,12,12,8">
+                            <StackPanel>
+                                <!-- Como a ilha vai ficar, com o que está escolhido embaixo -->
+                                <Grid x:Name="PalcoIlha" Height="132">
+                                    <Border CornerRadius="12" Background="{DynamicResource AcentoVivo}"/>
+                                    <Border CornerRadius="12">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#00000000" Offset="0"/><GradientStop Color="#8A0B0B1A" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                    </Border>
+                                    <TextBlock Text="Passe o mouse para ver a ilha abrir" FontSize="11" Foreground="#B0FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,9" IsHitTestVisible="False"/>
+                                    <Border x:Name="PreviaIlha" Width="120" Height="34" HorizontalAlignment="Center" VerticalAlignment="Top" BorderThickness="1" CornerRadius="17" ClipToBounds="True">
+                                        <Grid>
+                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                                <TextBlock x:Name="PreviaHora" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                            <TextBlock x:Name="PreviaData" Text="A sua ilha" FontSize="11" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,9"/>
+                                            <Ellipse x:Name="PreviaPonto" Width="7" Height="7" HorizontalAlignment="Right" Margin="0,0,13,0"/>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                                <CheckBox x:Name="ChkAtivada" Margin="8,6,8,0" Content="Ilha ligada" Tag="Clique com o botão direito nela para timer, mixer e mais."/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <TextBlock Text="Aparência" Style="{StaticResource Secao}" Margin="0,0,0,4"/>
+                                <DockPanel Style="{StaticResource Linha}"><ComboBox x:Name="CmbFundo" DockPanel.Dock="Right"/><TextBlock Text="Fundo" Style="{StaticResource Nome}"/></DockPanel>
+                                <DockPanel Style="{StaticResource Linha}"><ComboBox x:Name="CmbTamanho" DockPanel.Dock="Right"/><TextBlock Text="Tamanho" Style="{StaticResource Nome}"/></DockPanel>
+                                <DockPanel Style="{StaticResource Linha}"><ComboBox x:Name="CmbAnimacao" DockPanel.Dock="Right"/><TextBlock Text="Animação" Style="{StaticResource Nome}"/></DockPanel>
+                                <DockPanel Style="{StaticResource Linha}"><ComboBox x:Name="CmbEstiloIlha" DockPanel.Dock="Right"/><TextBlock Text="Claro ou escuro" Style="{StaticResource Nome}"/></DockPanel>
+                                <DockPanel Style="{StaticResource Linha}"><ComboBox x:Name="CmbDistancia" DockPanel.Dock="Right"/><TextBlock Text="Distância do topo" Style="{StaticResource Nome}"/></DockPanel>
+                                <DockPanel Style="{StaticResource Linha}"><ComboBox x:Name="CmbMonitor" DockPanel.Dock="Right"/><TextBlock Text="Monitor da ilha" Style="{StaticResource Nome}"/></DockPanel>
+                                <CheckBox x:Name="ChkCorDoWindows" Content="Usar a cor de destaque do Windows" Checked="ChkCorDoWindows_Mudou" Unchecked="ChkCorDoWindows_Mudou"/>
+                                <DockPanel x:Name="LinhaCorPropria" Style="{StaticResource Linha}"><ComboBox x:Name="CmbCor" DockPanel.Dock="Right"/><TextBlock Text="Cor própria" Style="{StaticResource Nome}"/></DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel x:Name="PaginaIlhaConteudo" Visibility="Collapsed">
+<Border Style="{StaticResource Cartao}">
+<StackPanel>
+<TextBlock Text="Música" Style="{StaticResource Secao}" Margin="0,0,0,4"/>
+<CheckBox x:Name="ChkMidia" Content="Música e vídeo"/>
+<DockPanel Style="{StaticResource Linha}">
+                                    <ComboBox x:Name="CmbLetraDaMusica" DockPanel.Dock="Right"/>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="Letra da música na ilha"/>
+                                        <TextBlock Style="{StaticResource Dica}" Text="Procura no lrclib.net pelo nome da música e do artista. Em Não mostrar, nada é enviado."/>
+                                    </StackPanel>
+                                </DockPanel>
+<CheckBox x:Name="ChkDisco" Content="Capa da música girando" Tag="A capa vira um disco que gira enquanto a música toca. No Modo Leve ela fica parada."/>
+</StackPanel>
+</Border>
+<Border Style="{StaticResource Cartao}">
+<StackPanel>
+<TextBlock Text="Avisos" Style="{StaticResource Secao}" Margin="0,0,0,4"/>
+<CheckBox x:Name="ChkNotificacoes" Content="Notificações dos programas" Tag="WhatsApp, Discord e outros: a mensagem aparece na ilha, e clicar nela abre o programa. Não aparece em tela cheia. Lidas só no PC, nada é guardado."/>
+<CheckBox x:Name="ChkCodigos" Content="Códigos de login" Tag="O código que chega numa notificação do Windows aparece grande na ilha, com um botão de copiar. Ele não é guardado."/>
+<CheckBox x:Name="ChkDownloads" Content="Downloads prontos" Tag="Quando um download termina na pasta Downloads, ele aparece na ilha: clique para abrir, veja na pasta ou arraste dali para outro programa."/>
+<CheckBox x:Name="ChkSilencio" Content="Silêncio ao compartilhar a tela" Tag="Enquanto outro programa grava ou transmite a tela, as mensagens, os códigos e os downloads não aparecem na ilha. Alguns programas pegam a imagem direto da placa de vídeo e não são percebidos."/>
+<CheckBox x:Name="ChkVolume" Content="Volume" Checked="ChkVolume_Mudou" Unchecked="ChkVolume_Mudou"/>
+<CheckBox x:Name="ChkSubstituirVolume" Content="Esconder o aviso de volume do Windows"/>
+<CheckBox x:Name="ChkBateria" Content="Carregador e bateria"/>
+<CheckBox x:Name="ChkMicCamera" Content="Microfone e câmera em uso" Tag="Pontinho laranja para o microfone, verde para a câmera."/>
+<CheckBox x:Name="ChkCapturas" Content="Capturas de tela" Tag="A captura que você acabou de fazer aparece na ilha: arraste para um chat ou uma pasta, ou clique para abrir."/>
+</StackPanel>
+</Border>
+</StackPanel>
+
+<StackPanel x:Name="PaginaIlhaUso" Visibility="Collapsed">
+<Border Style="{StaticResource Cartao}">
+<StackPanel>
+<TextBlock Text="Quando ela aparece" Style="{StaticResource Secao}" Margin="0,0,0,4"/>
+<CheckBox x:Name="ChkExpandir" Content="Abrir ao passar o mouse"/>
+<CheckBox x:Name="ChkTelaCheia" Content="Esconder em tela cheia" Tag="Em jogos e vídeos."/>
+<CheckBox x:Name="ChkRecolher" Content="Sair da frente das janelas" Tag="Volta quando você encosta o mouse no topo da tela."/>
+</StackPanel>
+</Border>
+<Border Style="{StaticResource Cartao}">
+<StackPanel>
+<TextBlock Text="Extras" Style="{StaticResource Secao}" Margin="0,0,0,4"/>
+<CheckBox x:Name="ChkFocoMusica" Content="Parar a música no foco" Tag="O foco fica no botão direito da ilha, em Timer e foco. Durante ele os avisos esperam, e no fim a ilha conta o que chegou. A música volta sozinha."/>
+<CheckBox x:Name="ChkTempoDeUso" Content="Contar o tempo de uso" Tag="Quantas horas você passa em cada programa e jogo, por dia, semana e mês. Fica só neste PC. Para ver, procure por tempo de uso no Iniciar da Ilha."/>
+<CheckBox x:Name="ChkCopiados" Content="Guardar o que eu copio" Tag="Ctrl+Alt+V abre a lista na ilha: clique em um item para colar. Clique no elo de um endereço para ver o QR code. Fica só na memória; senhas de gerenciadores e chaves de acesso não entram."/>
+</StackPanel>
+</Border>
+</StackPanel>
+
+<!-- ===== BARRA E INICIAR ===== -->
+                    <StackPanel x:Name="PaginaBarra" Visibility="Collapsed">
+                        <Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <DockPanel Style="{StaticResource Linha}"><ComboBox x:Name="CmbAlinhamento" DockPanel.Dock="Right"/><TextBlock Text="Ícones" Style="{StaticResource Nome}"/></DockPanel>
+                                <DockPanel Style="{StaticResource Linha}"><ComboBox x:Name="CmbPesquisa" DockPanel.Dock="Right"/><TextBlock Text="Pesquisa" Style="{StaticResource Nome}"/></DockPanel>
+                                <CheckBox x:Name="ChkVisaoTarefas" Content="Botão Visão de tarefas"/>
+                                <CheckBox x:Name="ChkWidgets" Content="Botão Widgets"/>
+                                <CheckBox x:Name="ChkOcultarBarra" Content="Esconder sozinha" Tag="Aparece quando você encosta o mouse na borda."/>
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="CartaoMonitorBarra" Style="{StaticResource Cartao}">
+                            <DockPanel Style="{StaticResource Linha}">
+                                <ComboBox x:Name="CmbMonitorBarra" DockPanel.Dock="Right"/>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                    <TextBlock Text="Monitor da barra e do dock"/>
+                                    <TextBlock Style="{StaticResource Dica}" Text="O da ilha você escolhe na página Ilha. Nos estilos com a barra do Windows, como o Padrão, o monitor escolhido vira o principal."/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource Cartao}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Reiniciar o Explorador" Style="{StaticResource Botao}" Click="ReiniciarExplorer_Click"/>
+                                <TextBlock Style="{StaticResource Dica}" VerticalAlignment="Center" Text="A barra não mudou? Reinicie o Explorador: ela some por um segundo e volta."/>
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel x:Name="PaginaIniciar" Visibility="Collapsed">
+<Border Style="{StaticResource Cartao}">
+<StackPanel>
+<TextBlock Text="Iniciar da Ilha" Style="{StaticResource Secao}" Margin="0,0,0,4"/>
+<CheckBox x:Name="ChkIniciarProprio" Content="Usar o Iniciar da Ilha" Tag="Em todos os estilos, com as cores do tema. A tecla Windows abre ele."/>
+<DockPanel Style="{StaticResource Linha}">
+                                    <ComboBox x:Name="CmbIniciarPosicao" DockPanel.Dock="Right"/>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Onde o Iniciar da Ilha abre"/>
+                                        <TextBlock Style="{StaticResource Dica}" Text="No automático, em cima do botão Iniciar do dock ou da barra."/>
+                                    </StackPanel>
+                                </DockPanel>
+</StackPanel>
+</Border>
+<Border Style="{StaticResource Cartao}">
+<StackPanel>
+<TextBlock Text="Iniciar do Windows" Style="{StaticResource Secao}" Margin="0,0,0,4"/>
+<DockPanel Style="{StaticResource Linha}"><ComboBox x:Name="CmbIniciarLayout" DockPanel.Dock="Right"/><TextBlock Text="Organização" Style="{StaticResource Nome}"/></DockPanel>
+<CheckBox x:Name="ChkIniciarRecentes" Content="Mostrar arquivos recentes"/>
+</StackPanel>
+</Border>
+</StackPanel>
+
+<StackPanel x:Name="PaginaJanelas" Visibility="Collapsed">
+<TextBlock Style="{StaticResource Descricao}" Text="Para pôr uma janela onde quiser: segure a miniatura dela no dock, ou o botão dela na barra da Ilha, e puxe para a tela. Solte no topo para maximizar ou num dos lados para ocupar metade. Esc devolve."/>
+<Border Style="{StaticResource Cartao}">
+<StackPanel>
+<CheckBox x:Name="ChkAnimarJanelas" Content="Animação das janelas" Tag="Cada estilo abre e minimiza as janelas de um jeito. No Padrão, fica a do Windows. Descansa em tela cheia e no Modo Leve."/>
+<CheckBox x:Name="ChkAltTab" Content="Alt+Tab da ilha" Tag="As janelas aparecem ao vivo, com a cara do estilo. Segure Alt e aperte Tab; solte para escolher. Em tela cheia, fica o do Windows."/>
+<DockPanel Style="{StaticResource Linha}">
+                                    <ComboBox x:Name="CmbAltTabVisual" DockPanel.Dock="Right"/>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="Visual do Alt+Tab"/>
+                                        <TextBlock Style="{StaticResource Dica}" Text="Com ele aberto, digite para achar uma janela pelo nome."/>
+                                    </StackPanel>
+                                </DockPanel>
+</StackPanel>
+</Border>
+</StackPanel>
+
+<!-- ===== WIDGETS DO DOCK ===== -->
+                    <StackPanel x:Name="PaginaWidgets" Visibility="Collapsed">
+                        <TextBlock Style="{StaticResource Descricao}" Text="Os widgets aparecem ao lado dos apps, nos estilos com dock. No próprio dock: arraste para mudar a ordem, botão direito para tamanho e remover. Programas que ficam perto do relógio (como os que mostram a bateria do mouse) também podem ir para o dock ou para a ilha: abra os programas minimizados, clique com o botão direito no ícone e marque onde mostrar."/>
+                        <Border Style="{StaticResource Cartao}">
+<StackPanel>
+<DockPanel Style="{StaticResource Linha}">
+                                <ComboBox x:Name="CmbDockPosicao" DockPanel.Dock="Right"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Lugar do dock"/>
+                                    <TextBlock Style="{StaticResource Dica}" Text="Nos estilos que têm dock."/>
+                                </StackPanel>
+                            </DockPanel>
+<DockPanel Style="{StaticResource Linha}">
+                                <ComboBox x:Name="CmbDockTamanho" DockPanel.Dock="Right"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Tamanho do dock"/>
+                                    <TextBlock Style="{StaticResource Dica}" Text="Ícones, widgets e fundo juntos. Também no botão direito do dock."/>
+                                </StackPanel>
+                            </DockPanel>
+</StackPanel>
+</Border>
+<Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <TextBlock Text="No dock agora" Style="{StaticResource Secao}" Margin="0,0,0,10"/>
+                                <StackPanel x:Name="ListaWidgetsAtuais"/>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel x:Name="CatalogoWidgets"/>
+                    </StackPanel>
+
+                    <!-- ===== MOUSE E SONS ===== -->
+                    <StackPanel x:Name="PaginaCursorSons" Visibility="Collapsed">
+                        <Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <DockPanel Style="{StaticResource Linha}"><ComboBox x:Name="CmbCursor" DockPanel.Dock="Right"/><TextBlock Text="Tamanho do ponteiro" Style="{StaticResource Nome}"/></DockPanel>
+                                <DockPanel Style="{StaticResource Linha}">
+                                    <ComboBox x:Name="CmbRastro" DockPanel.Dock="Right"/>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Rastro do mouse"/>
+                                        <TextBlock Style="{StaticResource Dica}" Text="Na cor de destaque. Some em tela cheia."/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource Linha}"><ComboBox x:Name="CmbSons" DockPanel.Dock="Right"/><TextBlock Text="Sons do sistema" Style="{StaticResource Nome}"/></DockPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ===== ÁREA DE TRABALHO ===== -->
+                    <StackPanel x:Name="PaginaAreaTrabalho" Visibility="Collapsed">
+                        <Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <TextBlock Text="Ícones na área de trabalho" Style="{StaticResource Secao}" Margin="0,0,0,4"/>
+                                <CheckBox x:Name="ChkIconeComputador" Content="Este Computador"/>
+                                <CheckBox x:Name="ChkIconeLixeira" Content="Lixeira"/>
+                                <CheckBox x:Name="ChkIconeUsuario" Content="Pasta do usuário"/>
+                                <CheckBox x:Name="ChkIconeRede" Content="Rede"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Cartao}">
+                            <CheckBox x:Name="ChkExtensoes" Content="Mostrar a extensão dos arquivos" Tag=".jpg, .pdf, .exe..."/>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ===== OTIMIZAÇÃO ===== -->
+                    <StackPanel x:Name="PaginaOtimizacao" Visibility="Collapsed">
+                        <Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <DockPanel Margin="0,2,0,8">
+                                    <Button DockPanel.Dock="Right" Content="Otimizar agora" Style="{StaticResource BotaoForte}" Padding="22,10" Click="Otimizar_Click"/>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Otimizar o PC" FontSize="15" FontWeight="SemiBold"/>
+                                        <TextBlock Style="{StaticResource Dica}" Margin="0,2,16,0" Text="Limpa temporários, restos de atualização e memória parada. Pode rodar a qualquer hora: arquivos em uso são pulados."/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <CheckBox x:Name="ChkOtimizarLixeira" Content="Esvaziar a Lixeira também"/>
+                                <CheckBox x:Name="ChkOtimizarProfundo" Content="Limpeza profunda" Tag="Remove versões antigas de atualizações. Demora vários minutos."/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                
+                                
+                                <CheckBox x:Name="ChkModoLeve" Content="Modo Leve" Tag="Desliga as animações contínuas. Cores, ilha, dock e barras continuam iguais."/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- ===== JOGOS ===== -->
+                    <StackPanel x:Name="PaginaJogos" Visibility="Collapsed">
+                        <Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <CheckBox x:Name="ChkModoJogoAuto" Content="Turbo em jogos" Tag="Alto desempenho sozinho em tela cheia. Ao sair do jogo, volta ao normal."/>
+                                <DockPanel Style="{StaticResource Linha}">
+                                    <ComboBox x:Name="CmbMedidorJogo" DockPanel.Dock="Right"/>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock Text="Medidor no jogo"/>
+                                        <TextBlock Style="{StaticResource Dica}" Text="FPS, uso e temperatura da placa de vídeo por cima do jogo. O perfil de cada jogo fica no botão Jogos da ilha, da barra ou do dock."/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <DockPanel Margin="0,8,0,4">
+                                    <Button DockPanel.Dock="Right" Content="Preparar agora" Style="{StaticResource Botao}" Click="Otimizar_Click"/>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Preparar o PC antes de jogar"/>
+                                        <TextBlock Style="{StaticResource Dica}" Margin="0,2,16,0" Text="Libera memória e mostra os programas pesados, com um botão para fechar cada um."/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                        </StackPanel>
+
+                    <StackPanel x:Name="PaginaInstalar" Visibility="Collapsed">
+<WrapPanel x:Name="ListaEssenciais" Margin="0,0,-14,0"/>
+</StackPanel>
+
+<!-- ===== WINDOWS ===== -->
+                    <StackPanel x:Name="PaginaWindows" Visibility="Collapsed">
+                        <Border Style="{StaticResource Cartao}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Voltar tudo ao original" Style="{StaticResource Botao}" Click="RestaurarRecursos_Click"/>
+                                <TextBlock Style="{StaticResource Dica}" VerticalAlignment="Center" Margin="0,0,12,0"
+                                           Text="O que a ISO desligou para ficar leve. Ligue de volta o que quiser."/>
+                            </DockPanel>
+                        </Border>
+                        <StackPanel x:Name="ListaRecursos"/>
+                        
+                        
+                    </StackPanel>
+
+                    <StackPanel x:Name="PaginaAoLigar" Visibility="Collapsed">
+<Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <TextBlock Text="Abrem junto com o Windows" Style="{StaticResource Secao}" Margin="0,0,0,2"/>
+                                <TextBlock Style="{StaticResource Dica}" Margin="0,0,0,6" Text="Desligar não desinstala: o programa só deixa de abrir sozinho."/>
+                                <StackPanel x:Name="ListaInicio"/>
+                            </StackPanel>
+                        </Border>
+</StackPanel>
+
+<StackPanel x:Name="PaginaAppsRemovidos" Visibility="Collapsed">
+<Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <TextBlock Text="Apps que a ISO removeu" Style="{StaticResource Secao}" Margin="0,0,0,2"/>
+                                <TextBlock Style="{StaticResource Dica}" Margin="0,0,0,12" Text="Clique para instalar de volta pela Microsoft Store."/>
+                                <WrapPanel x:Name="ListaAppsRemovidos"/>
+                            </StackPanel>
+                        </Border>
+</StackPanel>
+
+<!-- ===== ATUALIZAÇÕES (quem baixa e troca é o IlhaNativa.exe) ===== -->
+                    <StackPanel x:Name="PaginaAtualizacoes" Visibility="Collapsed">
+                        <Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button x:Name="BtnAtualizar" DockPanel.Dock="Right" Content="Procurar atualizações" Style="{StaticResource BotaoForte}" Padding="22,10" Click="Atualizar_Click"/>
+                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                        <TextBlock x:Name="VersaoDaqui" FontSize="15" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="AndamentoDaAtualizacao" Style="{StaticResource Dica}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <ProgressBar x:Name="ProgressoDaAtualizacao" Height="4" Margin="0,14,0,2" Maximum="1" BorderThickness="0"
+                                             Foreground="{DynamicResource AcentoVivo}" Background="{DynamicResource Campo}" Visibility="Collapsed"/>
+                                <CheckBox x:Name="ChkAtualizarSozinho" Margin="0,8,0,0" Content="Atualizar sozinho"
+                                          Tag="Procura de hora em hora e instala quando você não está em tela cheia nem na Central. A ilha some por um instante e volta."/>
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="CartaoNovidades" Style="{StaticResource Cartao}" Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock x:Name="TituloNovidades" Style="{StaticResource Secao}" Margin="0,0,0,8"/>
+                                <StackPanel x:Name="ListaNovidades"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+<!-- ===== DRIVERS ===== -->
+                    <StackPanel x:Name="PaginaDrivers" Visibility="Collapsed">
+                        <Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <TextBlock Text="Placa de vídeo" Style="{StaticResource Secao}" Margin="0,0,0,8"/>
+                                <StackPanel x:Name="ListaPlacas"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Cartao}">
+                            <StackPanel>
+                                <TextBlock Text="Procurar no Windows Update" Style="{StaticResource Secao}" Margin="0,0,0,2"/>
+                                <TextBlock Style="{StaticResource Dica}" Margin="0,0,0,12" Text="Você vê a lista e escolhe antes de instalar."/>
+                                <WrapPanel>
+                                    <Button Content="Tudo" Tag="" Style="{StaticResource Botao}" Margin="0,0,8,8" Click="ProcurarDrivers_Click"/>
+                                    <Button Content="Rede e Bluetooth" Tag="rede" Style="{StaticResource Botao}" Margin="0,0,8,8" Click="ProcurarDrivers_Click"/>
+                                    <Button Content="Som" Tag="som" Style="{StaticResource Botao}" Margin="0,0,8,8" Click="ProcurarDrivers_Click"/>
+                                    <Button Content="Placa-mãe e chipset" Tag="placa" Style="{StaticResource Botao}" Margin="0,0,8,8" Click="ProcurarDrivers_Click"/>
+                                    <Button Content="Vídeo" Tag="video" Style="{StaticResource Botao}" Margin="0,0,8,8" Click="ProcurarDrivers_Click"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Cartao}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Reinstalar" Style="{StaticResource Botao}" Click="ReinstalarRede_Click"/>
+                                <Button DockPanel.Dock="Right" Content="Guardar agora" Style="{StaticResource Botao}" Click="GuardarRede_Click"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Cópia dos drivers de rede" FontWeight="SemiBold"/>
+                                    <TextBlock Style="{StaticResource Dica}" Margin="0,2,0,0" Text="Fica em C:\Drivers\Rede e reinstala sem internet."/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
+
+            <!-- ================= AVISOS E MUDANÇAS (só aparece quando precisa) ================= -->
+            <Border x:Name="BarraMudancas" Grid.Row="2" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="32,0,32,18" MaxWidth="720"
+                    Background="{DynamicResource Campo}" BorderBrush="{DynamicResource CampoSobre}" BorderThickness="1" CornerRadius="16" Padding="18,9,10,9" Visibility="Collapsed">
+                <Border.Effect><DropShadowEffect BlurRadius="22" ShadowDepth="4" Direction="270" Opacity="0.4"/></Border.Effect>
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="BtnDesfazer" Content="Desfazer" Style="{StaticResource Botao}" Click="Desfazer_Click"/>
+                        <Button x:Name="BtnAplicar" Content="Aplicar" Style="{StaticResource BotaoForte}" Click="Aplicar_Click"/>
+                    </StackPanel>
+                    <TextBlock x:Name="TxtStatus" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,7,8,7"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

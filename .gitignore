@@ -1,0 +1,9 @@
+bin/
+obj/
+target/
+publicar/
+pacotes/
+scripts/windhawk-pronto/
+*.iso
+*.user
+.vs/

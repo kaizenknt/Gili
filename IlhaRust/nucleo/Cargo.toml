@@ -1,0 +1,10 @@
+[package]
+name = "nucleo"
+description = "Configuração, cores e regras da ilha, sem nada do Windows (dá para testar em qualquer lugar)"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+smooth-shapes.workspace = true
+serde.workspace = true
+serde_json.workspace = true

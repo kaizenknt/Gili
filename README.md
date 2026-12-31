@@ -1,0 +1,31 @@
+# Gili
+
+Ilha dinâmica, dock, barras de tarefas e estilos para o Windows 11. Tudo nativo: a parte que fica na tela é em Rust, desenhada pelo compositor do Windows, e a Central de Personalização é em C#.
+
+- **Ilha:** música com letra, mensagens, códigos de login, timer, chamadas, volume, downloads e conversor de arquivos.
+- **Estilos:** Ilhas, Mac, Windows 7, XP, 8 e 10, Retrô, Terminal, Console, ChromeOS, Ubuntu, Minimal, Produtividade e outros. Cada um muda a barra, as janelas e as animações.
+- **Dock:** widgets, pastas, miniaturas ao vivo e progresso no ícone.
+- **Central:** cores, papel de parede, dock, janelas, desempenho e recursos do Windows em um lugar só.
+
+## Instalar
+
+1. Baixe o **Gili-instalar.zip** na [versão mais nova](../../releases/latest) e extraia em uma pasta que não vá apagar.
+2. Abra `publicar\IlhaNativa.exe`, ou rode o `3-instalar.bat` para colocar no Windows para todos os usuários.
+
+Os programas não têm assinatura digital, então o Windows pode avisar que não conhece o autor.
+
+## Atualizações
+
+O Gili procura uma versão nova de hora em hora e se atualiza quando você não está em tela cheia. Para desligar ou procurar na hora: Central, Windows, Atualizações. Instalado pelo `3-instalar.bat` (em `C:\Windows\Ilha`), ele pede a permissão de administrador, então avisa e espera o seu clique.
+
+Cada mudança enviada para `main` é compilada e publicada pelo GitHub Actions (`.github/workflows/publicar.yml`).
+
+## Compilar no PC
+
+Rode `0-preparar-rust.bat` uma vez e depois `2-compilar.bat`. É preciso o SDK do .NET 10. Os detalhes de cada parte estão no [DOCUMENTACAO.md](DOCUMENTACAO.md).
+
+## Código de outros projetos
+
+- `IlhaRust/crates` (motion, shapes, compose): do [Smooth](https://github.com/fursonek/smooth), licenças MIT e Apache 2.0, incluídas em cada pasta.
+- `Ilha/Terceiros/libmsstyle`: do [msstyleEditor](https://github.com/nptr/msstyleEditor), licença MIT, incluída na pasta.
+- [NAudio](https://github.com/naudio/NAudio), licença MIT.

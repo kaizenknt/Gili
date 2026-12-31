@@ -1,0 +1,19 @@
+[package]
+name = "ilha"
+description = "A ilha dinâmica do Windows personalizado, desenhada pelo compositor do Windows"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "IlhaNativa"
+path = "src/main.rs"
+
+[dependencies]
+nucleo.workspace = true
+smooth-shapes.workspace = true
+smooth-motion.workspace = true
+smooth-compose.workspace = true
+windows.workspace = true
+windows-core.workspace = true
+windows-numerics.workspace = true
+serde_json.workspace = true

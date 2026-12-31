@@ -1,0 +1,99 @@
+<Window x:Class="Ilha.BarraSuperiorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Barra superior" Width="800" Height="30"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+        Foreground="{DynamicResource BarraTexto}" UseLayoutRounding="True">
+
+    <Window.Resources>
+        <SolidColorBrush x:Key="BarraTexto" Color="White"/>
+        <SolidColorBrush x:Key="BarraSobreposicao" Color="#26FFFFFF"/>
+        <FontFamily x:Key="Icones">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+        <Style x:Key="BotaoBarra" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource BarraTexto}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="8,3"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Fundo" Background="{TemplateBinding Background}" CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Fundo" Property="Background" Value="{DynamicResource BarraSobreposicao}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="Fundo" Background="#B3161618">
+        <Grid Margin="6,0">
+            <!-- Esquerda: menu do sistema e app ativo -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <Button x:Name="BtnMenu" Style="{StaticResource BotaoBarra}" ToolTip="Menu" Click="BtnMenu_Click">
+                    <Grid Width="14" Height="14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition/>
+                            <RowDefinition/>
+                        </Grid.RowDefinitions>
+                        <Rectangle Margin="1" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource BarraTexto}"/>
+                        <Rectangle Grid.Column="1" Margin="1" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource BarraTexto}"/>
+                        <Rectangle Grid.Row="1" Margin="1" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource BarraTexto}"/>
+                        <Rectangle Grid.Row="1" Grid.Column="1" Margin="1" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource BarraTexto}"/>
+                    </Grid>
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Central de Personalização" Click="MenuCentral_Click"/>
+                            <MenuItem Header="Otimizar o PC" Click="MenuOtimizar_Click"/>
+                            <MenuItem Header="Mixer de volume" Click="MenuMixer_Click"/>
+                            <MenuItem Header="Configurações do Windows" Click="MenuConfiguracoes_Click"/>
+                            <MenuItem x:Name="MenuJogos" Header="Jogos"/>
+                            <MenuItem Header="Gerenciador de Tarefas" Click="MenuTarefas_Click"/>
+                            <Separator/>
+                            <MenuItem Header="Bloquear" Click="MenuBloquear_Click"/>
+                            <MenuItem Header="Suspender" Click="MenuSuspender_Click"/>
+                            <MenuItem Header="Reiniciar..." Click="MenuReiniciar_Click"/>
+                            <MenuItem Header="Desligar..." Click="MenuDesligar_Click"/>
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <TextBlock x:Name="TxtApp" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"
+                           MaxWidth="360" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+
+            <!-- Direita: rede, som, bateria e relógio -->
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button Style="{StaticResource BotaoBarra}" FontFamily="{StaticResource Icones}" FontSize="14"
+                        Content="&#xE7FC;" ToolTip="Jogos e desempenho" Click="Jogos_Click"/>
+                <TextBlock x:Name="IconeRede" FontFamily="{StaticResource Icones}" FontSize="14"
+                           VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="Rede"/>
+                <Button Style="{StaticResource BotaoBarra}" FontFamily="{StaticResource Icones}" FontSize="14"
+                        Content="&#xE767;" ToolTip="Mixer de volume" Click="MenuMixer_Click"/>
+                <StackPanel x:Name="PainelBateria" Orientation="Horizontal" VerticalAlignment="Center"
+                            Margin="6,0,4,0" Visibility="Collapsed">
+                    <TextBlock x:Name="IconeBateria" FontFamily="{StaticResource Icones}" FontSize="14"
+                               VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <TextBlock x:Name="TxtBateria" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Button Style="{StaticResource BotaoBarra}" ToolTip="Notificações e calendário" Click="Relogio_Click">
+                    <TextBlock x:Name="TxtRelogio"/>
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>
