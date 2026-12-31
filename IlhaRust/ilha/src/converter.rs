@@ -94,6 +94,10 @@ pub fn cancelar() {
         }
     });
 }
+/// Quanto pesam juntos.
+pub fn peso(arquivos: &[String]) -> String {
+    tamanho(arquivos.iter().filter_map(|a| std::fs::metadata(a).ok()).map(|m| m.len()).sum())
+}
 fn apagar(caminho: &str) {
     let _ = if Path::new(caminho).is_dir() {
         std::fs::remove_dir_all(caminho)

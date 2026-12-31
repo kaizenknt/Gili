@@ -280,6 +280,7 @@ public partial class CentralWindow : Window
         ChkNotificacoes.IsChecked = _cfg.MostrarNotificacoes;
         ChkDisco.IsChecked = _cfg.DiscoGirando;
         ChkCodigos.IsChecked = _cfg.MostrarCodigos;
+        ChkTravados.IsChecked = _cfg.AvisarTravados;
         ChkDownloads.IsChecked = _cfg.MostrarDownloads;
         ChkSilencio.IsChecked = _cfg.SilencioAoCompartilhar;
         ChkFocoMusica.IsChecked = _cfg.FocoParaMusica;
@@ -363,6 +364,7 @@ public partial class CentralWindow : Window
         _cfg.MostrarNotificacoes = ChkNotificacoes.IsChecked == true;
         _cfg.DiscoGirando = ChkDisco.IsChecked == true;
         _cfg.MostrarCodigos = ChkCodigos.IsChecked == true;
+        _cfg.AvisarTravados = ChkTravados.IsChecked == true;
         _cfg.MostrarDownloads = ChkDownloads.IsChecked == true;
         _cfg.SilencioAoCompartilhar = ChkSilencio.IsChecked == true;
         _cfg.FocoParaMusica = ChkFocoMusica.IsChecked == true;

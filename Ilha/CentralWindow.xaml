@@ -902,6 +902,7 @@
 <StackPanel>
 <TextBlock Text="Avisos" Style="{StaticResource Secao}" Margin="0,0,0,4"/>
 <CheckBox x:Name="ChkNotificacoes" Content="Notificações dos programas" Tag="WhatsApp, Discord e outros: a mensagem aparece na ilha, e clicar nela abre o programa. Não aparece em tela cheia. Lidas só no PC, nada é guardado."/>
+<CheckBox x:Name="ChkTravados" Content="Programa que parou de responder" Tag="A ilha avisa e mostra o botão de fechar. Em jogo ela não aparece sozinha: aperte Ctrl+Alt+Esc para abrir a lista do que está pesando."/>
 <CheckBox x:Name="ChkCodigos" Content="Códigos de login" Tag="O código que chega numa notificação do Windows aparece grande na ilha, com um botão de copiar. Ele não é guardado."/>
 <CheckBox x:Name="ChkDownloads" Content="Downloads prontos" Tag="Quando um download termina na pasta Downloads, ele aparece na ilha: clique para abrir, veja na pasta ou arraste dali para outro programa."/>
 <CheckBox x:Name="ChkSilencio" Content="Silêncio ao compartilhar a tela" Tag="Enquanto outro programa grava ou transmite a tela, as mensagens, os códigos e os downloads não aparecem na ilha. Alguns programas pegam a imagem direto da placa de vídeo e não são percebidos."/>

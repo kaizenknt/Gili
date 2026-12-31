@@ -334,6 +334,12 @@ Só se lê de quem é e quando chegou, nunca o texto. A cada 1,5 s uma pergunta 
 
 **Atualizações (v96):** o código fica em github.com/kaizenknt/Gili. Cada mudança em `main` é compilada pelo GitHub Actions e vira uma versão com `versao.json`, `gili-app.zip` (o nosso) e `gili-base.zip` (o .NET, que só é baixado quando muda). De hora em hora, e 3 minutos depois de abrir, a ilha chama uma cópia dela (`IlhaNativa.exe --atualizar`, `atualizar.rs`), que baixa por HTTPS, confere o SHA-256, espera sair da tela cheia e da Central, fecha a ilha, troca só os arquivos diferentes e a reabre. Se a versão nova não ficar aberta, a de antes volta e aquela não é tentada de novo sozinha. O andamento fica em `atualizacao.json` e aparece na Central, em Windows > Atualizações, onde também estão a chave `AtualizarSozinho` e o botão. Em `C:\\Windows\\Ilha` a troca precisa de administrador, então ela só avisa. O que foi compilado no PC conta como mais antigo que qualquer versão publicada: com a chave ligada, é trocado pela do GitHub.
 
+**PC travado (v97):** `socorro.rs` tem uma linha de execução na maior prioridade que só espera Ctrl+Alt+Esc. Ao apertar, a ilha inteira passa para prioridade alta e abre o painel `Comando::Socorro`; ao fechar, volta ao normal. As regras (o que nunca se oferece para fechar, a ordem, as linhas que não trocam de lugar) estão em `nucleo::socorro`. A mesma linha confere a cada 4 s se alguma janela parou de responder (`IsHungAppWindow`) e mostra `Aviso::Travou`, nunca em tela cheia; a chave é `AvisarTravados`. A ideia de esperar pronto veio do PixelR; o código é nosso.
+
+**Quem usa (v97):** `quem.rs` pergunta ao Gerenciador de Reinicialização do Windows quais programas têm o arquivo aberto. De uma pasta, olha até 2000 arquivos.
+
+**Celular (v97):** `celular.rs` atende o navegador do telefone pela rede local; o entendimento dos pedidos e a página estão em `nucleo::celular`. O endereço tem uma chave sorteada de 128 bits e sai do ar após dez minutos sem uso. É HTTP comum, sem criptografia além da do Wi-Fi. O que chega vai para Downloads marcado como vindo da internet. Soltar na ilha mostra quatro cartões: Guardar, Converter, Celular e Quem usa (`nucleo::estado::ZONAS`).
+
 **Iniciar da Ilha:** em grade, com a busca em cima, atalhos e desligar embaixo. No automático abre em cima do botão Iniciar do dock, segue a barra do Windows ou, na Ilha total, sai da ilha. O lugar muda pelo botão direito no próprio menu ou na Central.
 
 **Tamanho do dock:** Mini, Pequeno, Normal ou Grande, no botão direito do dock ou na Central (`DockTamanho`).

@@ -18,7 +18,7 @@ use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::ProcessStatus::EnumProcesses;
-use windows::Win32::System::Threading::{GetCurrentProcessId, OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Shell::{SHGetKnownFolderPath, KF_FLAG_DEFAULT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -402,23 +402,7 @@ pub fn encerrar(m: &Minimizado) {
             .filter(|(p, c)| *p == pid || !do_windows && igual(c, &caminho))
             .map(|p| p.0)
             .collect();
-        let mut negados = String::new();
-        for p in alvos {
-            let r = unsafe {
-                OpenProcess(PROCESS_TERMINATE, false, p).and_then(|h| {
-                    let r = TerminateProcess(h, 0);
-                    let _ = CloseHandle(h);
-                    r
-                })
-            };
-            if r.is_err_and(|e| e.code() == E_ACCESSDENIED) {
-                negados += &format!(" /PID {p}");
-            }
-        }
-        if !negados.is_empty() {
-            // É de administrador: o Windows pede a permissão
-            util::executar_como_administrador_escondido("taskkill.exe", &format!("/F{negados}"));
-        }
+        programas::encerrar(&alvos);
         std::thread::sleep(std::time::Duration::from_millis(400));
         enviar(Evento::Minimizados);
     });

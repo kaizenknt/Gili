@@ -83,6 +83,8 @@ pub enum Evento {
     Rapido(crate::rapido::Novidade),
     /// O que foi lido na tela; vazio se nada.
     Recortou(crate::recorte::Oque, String),
+    /// Um programa parou de responder: o processo dele.
+    Travou(u32),
     /// Escolher um pedaço da tela.
     Recortar(crate::recorte::Oque),
     /// Um programa mandou um aviso ao Windows. `quem`: o nome com que ele se apresenta.

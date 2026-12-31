@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
 use windows::core::*;
-use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::Foundation::{CloseHandle, E_ACCESSDENIED};
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Shell::{IShellItem, SHCreateItemFromParsingName, SIGDN_NORMALDISPLAY};
@@ -49,6 +49,26 @@ pub fn caminho(pid: u32) -> Option<String> {
         let r = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(texto.as_mut_ptr()), &mut n);
         let _ = CloseHandle(p);
         r.ok().map(|_| String::from_utf16_lossy(&texto[..n as usize]))
+    }
+}
+
+/// Encerra na hora, sem perguntar nada. O que for de administrador, o Windows pede a permissão.
+pub fn encerrar(pids: &[u32]) {
+    let mut negados = String::new();
+    for p in pids {
+        let r = unsafe {
+            OpenProcess(PROCESS_TERMINATE, false, *p).and_then(|h| {
+                let r = TerminateProcess(h, 1);
+                let _ = CloseHandle(h);
+                r
+            })
+        };
+        if r.is_err_and(|e| e.code() == E_ACCESSDENIED) {
+            negados += &format!(" /PID {p}");
+        }
+    }
+    if !negados.is_empty() {
+        crate::util::executar_como_administrador_escondido("taskkill.exe", &format!("/F{negados}"));
     }
 }
 

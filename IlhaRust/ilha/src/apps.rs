@@ -46,6 +46,9 @@ pub fn abrir(a: &App, dona: windows::Win32::Foundation::HWND) {
             "tarefas" => Tarefas,
             "ar" => Ar,
             "converter" => Converter,
+            "socorro" => Socorro,
+            "quem" => Quem,
+            "celular" => Celular,
             _ => Notas,
         });
     }

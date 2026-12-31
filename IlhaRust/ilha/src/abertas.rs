@@ -247,7 +247,7 @@ fn insistir(h: isize) {
         }
     });
 }
-fn processo_de(h: isize) -> u32 {
+pub fn processo_de(h: isize) -> u32 {
     let mut pid = 0;
     unsafe { GetWindowThreadProcessId(HWND(h as _), Some(&mut pid)) };
     pid

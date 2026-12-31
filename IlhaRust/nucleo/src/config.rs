@@ -64,6 +64,8 @@ pub struct Config {
     pub silencio_ao_compartilhar: bool,
     /// Baixa e instala as versões novas sem perguntar.
     pub atualizar_sozinho: bool,
+    /// Um programa que para de responder aparece na ilha, com o botão de fechar.
+    pub avisar_travados: bool,
     pub paleta_ativa: String,
     /// Ícones de programas que aparecem na ilha (nucleo::minimizados::endereco).
     pub ilha_apps: Vec<String>,
@@ -161,6 +163,7 @@ impl Default for Config {
             mostrar_downloads: true,
             silencio_ao_compartilhar: true,
             atualizar_sozinho: true,
+            avisar_travados: true,
             mostrar_codigos: true,
             tempo_de_uso: false,
             painel_blocos: vec![],
@@ -214,6 +217,7 @@ impl Config {
             mostrar_downloads: outra.mostrar_downloads,
             silencio_ao_compartilhar: outra.silencio_ao_compartilhar,
             atualizar_sozinho: outra.atualizar_sozinho,
+            avisar_travados: outra.avisar_travados,
             mostrar_codigos: outra.mostrar_codigos,
             tempo_de_uso: outra.tempo_de_uso,
             painel_blocos: outra.painel_blocos.clone(),

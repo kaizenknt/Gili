@@ -533,7 +533,7 @@ impl Painel {
             })
             .collect();
         match &mut linha {
-            Linha::Volume { caminho, .. } => marcas.push((0, 0, em_uso(caminho))),
+            Linha::Volume { caminho, .. } | Linha::Programa { caminho, .. } => marcas.push((0, 0, em_uso(caminho))),
             Linha::Musica { letra, .. } => {
                 // A letra é pintada por ela mesma: aqui só importa se há uma
                 *letra = letra.as_ref().map(|_| Default::default());
@@ -757,6 +757,27 @@ impl Painel {
                 let (peso, cor) = if *destaque { (600, t.destaque) } else { (400, t.texto) };
                 p.text(texto, rect(c.x + 10.0, c.y, c.w - 20.0 - lado, c.h), estilo(13.0, peso, Align::Left, cor));
                 p.text(direita, rect(c.right() - 10.0 - lado, c.y, lado, c.h), estilo(11.0, 400, Align::Right, t.sutil));
+            }
+            Linha::Programa {
+                caminho,
+                nome,
+                detalhe,
+                alerta,
+                botao,
+                ..
+            } => {
+                match icones.get(caminho).and_then(|i| i.as_ref()) {
+                    Some(i) => p.image_fit(i, rect(r.x + 4.0, r.y + 8.0, 30.0, 30.0), 1.0),
+                    None => p.icon('\u{E737}', rect(r.x + 4.0, r.y + 8.0, 30.0, 30.0), 18.0, t.sutil),
+                }
+                let largura = r.w - 46.0 - if botao.is_empty() { 4.0 } else { 88.0 };
+                p.text(nome, rect(r.x + 46.0, r.y + 4.0, largura, 20.0), estilo(13.0, 600, Align::Left, t.texto));
+                let cor = if *alerta { rgb(0xFF9F0A) } else { t.sutil };
+                p.text(detalhe, rect(r.x + 46.0, r.y + 23.0, largura, 18.0), estilo(11.5, 400, Align::Left, cor));
+                if let Some((id, b)) = partes(l, r).first() {
+                    p.fill(*b, 10.0, self.fundo_de(*id, t.cartao));
+                    p.text(botao, *b, estilo(12.5, 600, Align::Center, t.texto));
+                }
             }
             Linha::Tarefa { id, texto, feita } => {
                 let c = rect(r.x, r.y, r.w, r.h - 2.0);

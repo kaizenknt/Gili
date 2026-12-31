@@ -37,6 +37,15 @@ pub enum Linha {
         direita: String,
         destaque: bool,
     },
+    /// Um programa e um botão para agir nele, que é a única parte que se clica. Sem texto no botão, não há botão.
+    Programa {
+        id: u32,
+        caminho: String,
+        nome: String,
+        detalhe: String,
+        alerta: bool,
+        botao: String,
+    },
     Tarefa {
         id: u32,
         texto: String,
@@ -135,6 +144,7 @@ impl Linha {
                 }
             }
             Linha::Item { .. } => 34.0,
+            Linha::Programa { .. } => 48.0,
             Linha::Tarefa { .. } => 32.0,
             Linha::Uso { .. } => 34.0,
             Linha::Campo(h) => h + 6.0,
@@ -282,6 +292,7 @@ pub fn partes(l: &Linha, r: Rect) -> Vec<(u32, Rect)> {
         }
         Linha::Graus { id, .. } => menos_e_mais(r).into_iter().enumerate().map(|(i, b)| (id + i as u32, b)).collect(),
         Linha::Item { id, .. } | Linha::Tarefa { id, .. } => vec![(*id, inteira)],
+        Linha::Programa { id, botao, .. } if !botao.is_empty() => vec![(*id, rect(r.right() - 78.0, r.y + 7.0, 76.0, 32.0))],
         Linha::Musica { id, tempo, letra, .. } => {
             let m = musica(r, tempo.is_some(), letra.is_some());
             let mut l: Vec<_> = m.botoes.into_iter().enumerate().map(|(i, b)| (id + i as u32, b)).collect();

@@ -55,6 +55,7 @@ public class Config
     public List<string> PainelAtalhos { get; set; } = new();
     public string LetraDaMusica { get; set; } = "Aberta";    // a letra da música na ilha: Nao, Aberta, Sempre
     public bool AtualizarSozinho { get; set; } = true;       // baixa e instala as versões novas do GitHub (atualizar.rs)
+    public bool AvisarTravados { get; set; } = true;         // um programa que para de responder aparece na ilha, com o botão de fechar
     public bool AbrirAoLigar { get; set; } = true;         // só vale se houver algo para abrir a ilha no login (ligar.rs)
     public bool ModoLeve { get; set; }                 // sem papel animado nem animações contínuas
 

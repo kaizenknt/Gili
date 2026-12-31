@@ -3,6 +3,12 @@
 O que estiver na primeira lista aparece na Central quando a versão sai.
 
 ## Agora
+- PC travado: Ctrl+Alt+Esc abre na ilha a lista do que parou de responder e do que mais pesa, com o botão de fechar.
+- A ilha avisa quando um programa para de responder. Dá para desligar na Central, em Ilha, O que mostra.
+- Solte um arquivo na ilha, em Celular, e baixe no telefone pelo QR code. Também manda do telefone para o PC.
+- Não consegue apagar um arquivo? Solte na ilha, em Quem usa, e veja qual programa está segurando.
+
+## Versão 96
 - O Gili se atualiza sozinho. A chave e o botão ficam na Central, em Windows, Atualizações.
 - Barras de tarefas com a cara de cada estilo, e o estilo novo Ilhas.
 - Conversor de arquivos: solte um vídeo, música, imagem ou documento na ilha e escolha o formato.

@@ -8,7 +8,7 @@ use crate::painel::{Feito, Painel, AMBIENTE, CAPA};
 use crate::rapido::{self, Novidade, Saida};
 use crate::recorte::Oque;
 use crate::util::{self, Comando};
-use crate::{icones, janelas, leitor, microfone, midia, uso};
+use crate::{celular, icones, janelas, leitor, microfone, midia, quem, socorro, uso};
 use nucleo::alarme::{self, Alarme};
 use nucleo::ar::{Pedido, EXTRAS, LATERAL, MODOS, VENTOS, VERTICAL};
 use nucleo::blocos::{self, ATALHOS, BLOCOS};
@@ -98,6 +98,12 @@ enum Dados {
     Qr(String, Option<nucleo::qr::Qr>),
     /// O que mostrar é com `converter::como_esta`.
     Converter,
+    /// Enquanto existe, a ilha passa na frente dos outros programas.
+    Socorro(#[allow(dead_code)] socorro::Acompanhando),
+    /// Com `quem::como_esta`.
+    Quem,
+    /// Com `celular::como_esta`.
+    Celular,
     Ar {
         visto: Visto,
         envia: Sender<Recado>,
@@ -417,6 +423,114 @@ fn do_conversor() -> Vec<Linha> {
         }
     }
 }
+fn do_socorro() -> Vec<Linha> {
+    let mut l = vec![Linha::Titulo("O que está pesando".into(), None)];
+    let lista = socorro::como_esta();
+    if lista.is_empty() {
+        l.push(Linha::Nota("Olhando os programas abertos...".into(), 1));
+        return l;
+    }
+    if lista.iter().any(|p| p.0.travado) {
+        l[0] = Linha::Titulo("Parou de responder".into(), None);
+    }
+    for (i, (p, botao)) in lista.iter().enumerate() {
+        l.push(Linha::Programa {
+            id: LISTA + i as u32,
+            caminho: p.caminho.clone(),
+            nome: crate::programas::nome_do_arquivo(&p.caminho),
+            detalhe: nucleo::socorro::detalhe(p),
+            alerta: p.travado,
+            botao: botao.to_string(),
+        });
+    }
+    if lista.iter().any(|p| p.1 == "Forçar") {
+        l.push(Linha::Nota("Forçar fecha na hora e perde o que não foi salvo.".into(), 1));
+    }
+    l.push(Linha::Botoes(vec![
+        (1, '\u{E777}', "Reiniciar o Explorador".into()),
+        (2, '\u{E9D9}', "Gerenciador".into()),
+    ]));
+    l
+}
+fn do_quem() -> Vec<Linha> {
+    let e = quem::como_esta();
+    let titulo = |t: &str| Linha::Titulo(t.into(), None);
+    let nota = |t: &str, n| Linha::Nota(t.into(), n);
+    let nome = match &e.arquivos[..] {
+        [] => {
+            return vec![
+                titulo("Quem está usando"),
+                nota("Arraste até a ilha o arquivo ou a pasta que não se deixa apagar e solte em Quem usa.", 2),
+            ]
+        }
+        [um] => um.rsplit('\\').next().unwrap_or(um).to_string(),
+        l => format!("{} arquivos", l.len()),
+    };
+    let mut l = vec![titulo("Quem está usando"), nota(&nome, 1)];
+    match () {
+        _ if e.quem.is_empty() && e.procurando => l.push(nota("Procurando...", 1)),
+        _ if e.erro => l.push(nota("O Windows não soube responder. Tente de novo.", 1)),
+        _ if e.quem.is_empty() => l.push(nota("Nenhum programa está usando agora. Se ainda não apagar, pode ser falta de permissão.", 2)),
+        _ => {}
+    }
+    for (i, q) in e.quem.iter().enumerate().take(8) {
+        l.push(Linha::Programa {
+            id: LISTA + i as u32,
+            caminho: q.caminho.clone(),
+            nome: q.nome.clone(),
+            detalhe: if q.botao.is_empty() {
+                "É do Windows, não dá para fechar por aqui"
+            } else {
+                "Está com o arquivo aberto"
+            }
+            .into(),
+            alerta: false,
+            botao: q.botao.into(),
+        });
+    }
+    if e.quem.iter().any(|q| q.botao == "Forçar") {
+        l.push(nota("Forçar fecha na hora e perde o que não foi salvo.", 1));
+    }
+    if e.so_parte {
+        l.push(nota("A pasta é grande: olhei só os primeiros 2000 arquivos.", 1));
+    }
+    l.push(Linha::Botoes(vec![(1, '\u{E72C}', "Procurar de novo".into())]));
+    l
+}
+fn do_celular() -> Vec<Linha> {
+    let e = celular::como_esta();
+    let titulo = |t: &str| Linha::Titulo(t.into(), None);
+    let nota = |t: &str, n| Linha::Nota(t.into(), n);
+    if let Some(erro) = e.erro {
+        return vec![titulo("Celular"), nota(erro, 2), Linha::Botoes(vec![(1, '\u{E72C}', "Tentar de novo".into())])];
+    }
+    let Some(q) = nucleo::qr::Qr::de(&e.endereco).filter(|_| !e.endereco.is_empty()) else {
+        return vec![
+            titulo("Celular"),
+            nota("Ficou dez minutos sem uso e saiu do ar.", 1),
+            Linha::Botoes(vec![(1, '\u{E72C}', "Abrir de novo".into())]),
+        ];
+    };
+    let mut l = vec![titulo("Aponte a câmera do celular"), Linha::Qr(q)];
+    l.push(match e.arquivos.is_empty() {
+        true => nota(
+            "No celular, escolha o que mandar para o PC. Para o contrário, solte um arquivo na ilha, em Celular.",
+            2,
+        ),
+        false => nota(&celular::quantos(&e.arquivos), 1),
+    });
+    match e.andando {
+        Some((nome, parte)) => l.push(Linha::Uso {
+            nome,
+            tempo: format!("{:.0}%", parte * 100.0),
+            parte,
+        }),
+        None if !e.feito.is_empty() => l.push(nota(&e.feito, 1)),
+        None => l.push(nota("Os dois precisam estar no mesmo Wi-Fi. Se o Windows perguntar, permita o acesso.", 2)),
+    }
+    l.push(Linha::Botoes(vec![(2, '\u{E71A}', "Parar".into())]));
+    l
+}
 /// Os botões do ar-condicionado.
 fn do_ar(v: &Visto, mais: bool, bipe: bool) -> Vec<Linha> {
     let de_novo = Linha::Item {
@@ -564,7 +678,24 @@ pub fn tem(c: Comando) -> bool {
     use Comando::*;
     matches!(
         c,
-        Mixer | Jogos | Tarefas | Notas | Calendario | TempoDeTela | Downloads | Capturas | Clima | Rapido | Responder | Alarmes | Qr | Ar | Converter
+        Mixer
+            | Jogos
+            | Tarefas
+            | Notas
+            | Calendario
+            | TempoDeTela
+            | Downloads
+            | Capturas
+            | Clima
+            | Rapido
+            | Responder
+            | Alarmes
+            | Qr
+            | Ar
+            | Converter
+            | Socorro
+            | Quem
+            | Celular
     )
 }
 
@@ -697,6 +828,12 @@ impl Dados {
                 Dados::Qr(t, q)
             }
             Comando::Converter => Dados::Converter,
+            Comando::Socorro => Dados::Socorro(socorro::acompanhar()),
+            Comando::Quem => Dados::Quem,
+            Comando::Celular => {
+                celular::comecar();
+                Dados::Celular
+            }
             Comando::Ar => Dados::Ar {
                 visto: ar::ultimo().filter(|v| matches!(v, Visto::Pronto { .. })).unwrap_or(Visto::Procurando),
                 envia: ar::acompanhar(),
@@ -936,6 +1073,9 @@ impl Dados {
             ],
             Dados::Qr(..) => vec![titulo("QR code"), Linha::Nota("O texto é grande demais para um QR code.".into(), 1)],
             Dados::Converter => do_conversor(),
+            Dados::Socorro(_) => do_socorro(),
+            Dados::Quem => do_quem(),
+            Dados::Celular => do_celular(),
             Dados::Ar { visto, mais, bipe, .. } => do_ar(visto, *mais, *bipe),
             Dados::Alarmes(lista, nao_entendi) => {
                 let agora = crate::despertar::agora();
@@ -983,6 +1123,7 @@ impl Aberto {
             Comando::Mixer => 360.0,
             Comando::Calendario => 262.0,
             Comando::Downloads | Comando::Capturas | Comando::Notas | Comando::Responder | Comando::Alarmes | Comando::Ar | Comando::Converter => 340.0,
+            Comando::Socorro | Comando::Quem => 380.0,
             Comando::Clima => 380.0,
             _ => 308.0,
         };
@@ -990,12 +1131,15 @@ impl Aberto {
         let (tela, area) = janelas::tela_em(mouse);
         let k = tela.escala;
         let linhas = dados.linhas(qual);
-        let na_ilha = matches!(
-            qual,
-            Comando::Mixer | Comando::Rapido | Comando::Responder | Comando::Alarmes | Comando::Qr | Comando::Ar | Comando::Converter
-        ) && mouse.1 < (area.1 + area.3) / 2;
+        // Estes vêm de um arquivo solto na ilha ou das teclas: o mouse pode estar em qualquer lugar
+        let sempre = matches!(qual, Comando::Socorro | Comando::Quem | Comando::Celular);
+        let na_ilha = sempre
+            || matches!(
+                qual,
+                Comando::Mixer | Comando::Rapido | Comando::Responder | Comando::Alarmes | Comando::Qr | Comando::Ar | Comando::Converter
+            ) && mouse.1 < (area.1 + area.3) / 2;
         let painel = Painel::novo(gfx, cores, transparente, k, largura, linhas, |tamanho| {
-            let em_cima = mouse.1 < (area.1 + area.3) / 2;
+            let em_cima = sempre || mouse.1 < (area.1 + area.3) / 2;
             let (mut x, mut y) = posicao(mouse, tamanho, area, (8.0 * k) as i32);
             if na_ilha {
                 // No lugar da ilha, no meio
@@ -1047,6 +1191,17 @@ impl Aberto {
         self.refazer()
     }
     fn pedir_icones(&mut self) {
+        let programas: Vec<String> = match self.dados {
+            Dados::Socorro(_) => socorro::como_esta().into_iter().map(|p| p.0.caminho).collect(),
+            Dados::Quem => quem::como_esta().quem.into_iter().map(|q| q.caminho).collect(),
+            _ => vec![],
+        };
+        for c in programas.into_iter().filter(|c| !c.is_empty()) {
+            if !self.icones.contains_key(&c) {
+                self.icones.insert(c.clone(), None);
+                icones::pedir(c, 64);
+            }
+        }
         if let Dados::Mixer(Some(m)) = &self.dados {
             for a in m.apps.iter().filter(|a| !a.caminho.is_empty()) {
                 if self.icones.insert(a.caminho.clone(), None).is_none() {
@@ -1078,6 +1233,13 @@ impl Aberto {
         if let (Dados::Converter, Novidade::Conversao) = (&self.dados, &n) {
             return self.refazer();
         }
+        if let Novidade::Mudou(qual) = n {
+            if qual != self.qual {
+                return Ok(());
+            }
+            self.pedir_icones();
+            return self.refazer();
+        }
         if let (Dados::Clima(clima, sol), Novidade::Ceu(c, s)) = (&mut self.dados, &n) {
             (*clima, *sol) = (c.clone(), *s);
             return self.refazer();
@@ -1093,7 +1255,7 @@ impl Aberto {
         }
         let Dados::Rapido(r) = &mut self.dados else { return Ok(()) };
         match n {
-            Novidade::Ar(_) | Novidade::Conversao => return Ok(()),
+            Novidade::Ar(_) | Novidade::Conversao | Novidade::Mudou(_) => return Ok(()),
             Novidade::Brilho(b) => r.brilhos = b,
             Novidade::Discos(d) if d == r.discos => return Ok(()),
             Novidade::Discos(d) => r.discos = d,
@@ -1417,6 +1579,28 @@ impl Aberto {
                     _ => {}
                 }
             }
+            Dados::Socorro(_) => match (id, na_lista) {
+                (_, Some(i)) => socorro::fechar(i),
+                (1, _) => {
+                    socorro::reiniciar_o_explorador();
+                    return Depois::Fechar;
+                }
+                _ => {
+                    util::executar("taskmgr.exe", "", false);
+                    return Depois::Fechar;
+                }
+            },
+            Dados::Quem => match na_lista {
+                Some(i) => quem::fechar(i),
+                None => quem::procurar(),
+            },
+            Dados::Celular => match id {
+                1 => celular::comecar(),
+                _ => {
+                    celular::parar();
+                    return Depois::Fechar;
+                }
+            },
             Dados::Ar {
                 visto,
                 envia,

@@ -3,6 +3,8 @@
 Ilha dinâmica, dock, barras de tarefas e estilos para o Windows 11. Tudo nativo: a parte que fica na tela é em Rust, desenhada pelo compositor do Windows, e a Central de Personalização é em C#.
 
 - **Ilha:** música com letra, mensagens, códigos de login, timer, chamadas, volume, downloads e conversor de arquivos.
+- **PC travado:** Ctrl+Alt+Esc mostra o que parou de responder e fecha na hora.
+- **Arquivos soltos na ilha:** guardar, converter, mandar para o celular por QR code, ou descobrir qual programa está usando.
 - **Estilos:** Ilhas, Mac, Windows 7, XP, 8 e 10, Retrô, Terminal, Console, ChromeOS, Ubuntu, Minimal, Produtividade e outros. Cada um muda a barra, as janelas e as animações.
 - **Dock:** widgets, pastas, miniaturas ao vivo e progresso no ícone.
 - **Central:** cores, papel de parede, dock, janelas, desempenho e recursos do Windows em um lugar só.
@@ -29,3 +31,5 @@ Rode `0-preparar-rust.bat` uma vez e depois `2-compilar.bat`. É preciso o SDK d
 - `IlhaRust/crates` (motion, shapes, compose): do [Smooth](https://github.com/fursonek/smooth), licenças MIT e Apache 2.0, incluídas em cada pasta.
 - `Ilha/Terceiros/libmsstyle`: do [msstyleEditor](https://github.com/nptr/msstyleEditor), licença MIT, incluída na pasta.
 - [NAudio](https://github.com/naudio/NAudio), licença MIT.
+
+Ideias, sem código: [PixelR](https://github.com/Rover1218/PixelR), para o painel de quando o PC trava.

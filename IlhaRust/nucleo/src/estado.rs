@@ -19,11 +19,13 @@ pub enum Aviso {
     Codigo,
     /// O foco acabou: o resumo do que esperou.
     Foco,
+    /// Um programa parou de responder.
+    Travou,
 }
 impl Aviso {
     /// Espera a pessoa: com o mouse em cima, não some.
     pub fn de_programa(self) -> bool {
-        matches!(self, Aviso::Notificacao | Aviso::Mensagem | Aviso::Alarme | Aviso::Codigo)
+        matches!(self, Aviso::Notificacao | Aviso::Mensagem | Aviso::Alarme | Aviso::Codigo | Aviso::Travou)
     }
 }
 
@@ -169,7 +171,7 @@ impl Vista {
             Vista::Midia { .. } => (380.0, 150.0, 30.0),
             Vista::Captura => (380.0, 108.0, 28.0),
             Vista::Gaveta { itens } => (380.0, 58.0 + itens.max(1) as f32 * 44.0, 28.0),
-            Vista::Soltar => (360.0, 100.0, 28.0),
+            Vista::Soltar => (450.0, 100.0, 28.0),
             Vista::Timer => (340.0, 100.0, 30.0),
             Vista::Chamada => (320.0, 84.0, 28.0),
             Vista::Relogio { apps: 0 } => (300.0, 96.0, 30.0),
@@ -178,6 +180,7 @@ impl Vista {
             Vista::Aviso(Aviso::Notificacao) => (380.0, 78.0, 26.0),
             Vista::Aviso(Aviso::Mensagem) => (380.0, 114.0, 26.0),
             Vista::Aviso(Aviso::Alarme) => (400.0, 52.0, 26.0),
+            Vista::Aviso(Aviso::Travou) => (400.0, 68.0, 26.0),
             Vista::Aviso(Aviso::Codigo) => (360.0, 68.0, 26.0),
             Vista::Aviso(Aviso::Foco) => (360.0, 64.0, 26.0),
             Vista::Aviso(_) => (320.0, 44.0, 22.0),
@@ -218,6 +221,8 @@ pub enum Acao {
     /// Silenciar ou abrir o microfone.
     Microfone,
     CopiarCodigo,
+    FecharTravado,
+    EsperarTravado,
     /// Tocar de novo daqui a cinco minutos.
     AdiarAlarme,
     /// O painel com o céu, o brilho, o som e as redes.
@@ -292,6 +297,10 @@ pub fn botoes(v: Vista) -> Vec<(Rect, Acao)> {
             (rect(10.0, 10.0, w - 90.0, h - 20.0), Acao::Painel),
         ],
         Vista::Aviso(Aviso::Codigo) => vec![(rect(w - 14.0 - 88.0, h / 2.0 - 17.0, 88.0, 34.0), Acao::CopiarCodigo)],
+        Vista::Aviso(Aviso::Travou) => vec![
+            (rect(w - 14.0 - 74.0, h / 2.0 - 16.0, 74.0, 32.0), Acao::FecharTravado),
+            (rect(w - 14.0 - 74.0 - 8.0 - 74.0, h / 2.0 - 16.0, 74.0, 32.0), Acao::EsperarTravado),
+        ],
         Vista::Aviso(Aviso::Alarme) => vec![
             (rect(w - 12.0 - 68.0, 11.0, 68.0, 30.0), Acao::PararAlarme),
             (rect(w - 12.0 - 68.0 - 8.0 - 74.0, 11.0, 74.0, 30.0), Acao::AdiarAlarme),
@@ -299,6 +308,32 @@ pub fn botoes(v: Vista) -> Vec<(Rect, Acao)> {
         Vista::Aviso(Aviso::Volume) => vec![(rect(0.0, 0.0, w, h), Acao::Mixer)],
         _ => vec![],
     }
+}
+
+/// O que fazer com um arquivo solto na ilha.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Zona {
+    #[default]
+    Guardar,
+    Converter,
+    Celular,
+    Quem,
+}
+pub const ZONAS: [(Zona, char, &str); 4] = [
+    (Zona::Guardar, '\u{E8B7}', "Guardar"),
+    (Zona::Converter, '\u{E8AB}', "Converter"),
+    (Zona::Celular, '\u{E8EA}', "Celular"),
+    (Zona::Quem, '\u{E721}', "Quem usa"),
+];
+/// O cartão de cada uma.
+pub fn cartao_da_zona(i: usize) -> Rect {
+    let w = (Vista::Soltar.tamanho().0 - 20.0 - 24.0) / 4.0;
+    rect(10.0 + i as f32 * (w + 8.0), 10.0, w, 80.0)
+}
+/// `x`: a distância até o meio da ilha.
+pub fn zona(x: f32) -> Zona {
+    let w = Vista::Soltar.tamanho().0;
+    ZONAS[((x / w + 0.5) * 4.0).clamp(0.0, 3.0) as usize].0
 }
 
 pub fn linha_do_app(i: u8) -> Rect {
@@ -506,6 +541,7 @@ mod testes {
             Vista::Aviso(Aviso::Codigo),
             Vista::Aviso(Aviso::Mensagem),
             Vista::Aviso(Aviso::Alarme),
+            Vista::Aviso(Aviso::Travou),
             Vista::Captura,
             Vista::Timer,
             Vista::Relogio { apps: 0 },
@@ -521,6 +557,16 @@ mod testes {
                 }
             }
         }
+    }
+    #[test]
+    fn cada_cartao_na_sua_zona() {
+        let w = Vista::Soltar.tamanho().0;
+        for (i, z) in ZONAS.iter().enumerate() {
+            let r = cartao_da_zona(i);
+            assert!(r.right() <= w);
+            assert_eq!((zona(r.x + 1.0 - w / 2.0), zona(r.right() - 1.0 - w / 2.0)), (z.0, z.0));
+        }
+        assert_eq!((zona(-9000.0), zona(9000.0)), (Zona::Guardar, Zona::Quem));
     }
     #[test]
     fn janelas() {

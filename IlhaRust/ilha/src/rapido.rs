@@ -29,6 +29,8 @@ pub enum Novidade {
     Ar(crate::ar::Visto),
     /// A conversão andou: `converter::como_esta` diz como.
     Conversao,
+    /// O que este painel mostra mudou.
+    Mudou(crate::util::Comando),
 }
 
 // ---------------------------------------------------------------- brilho

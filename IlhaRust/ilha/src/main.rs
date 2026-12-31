@@ -18,6 +18,7 @@ mod bandeja;
 mod barra;
 mod campo;
 mod capturas;
+mod celular;
 mod cena;
 mod controle;
 mod converter;
@@ -59,6 +60,7 @@ mod pasta;
 mod previa;
 mod programas;
 mod quadro;
+mod quem;
 mod rapido;
 mod rastro;
 mod recentes;
@@ -67,6 +69,7 @@ mod recorte;
 mod relogio;
 mod reserva;
 mod responder;
+mod socorro;
 mod soltar;
 mod solto;
 mod som;
@@ -102,7 +105,7 @@ use nucleo::avisos::Clique;
 use nucleo::barra::Peca;
 use nucleo::config::Config;
 use nucleo::cores::{cores, Cores, Sistema};
-use nucleo::estado::{botoes, cobre_a_ilha, cobre_tudo, largura_do_app, vista, Acao, Aviso, Situacao, Vista, APPS_NA_ILHA};
+use nucleo::estado::{botoes, cobre_a_ilha, cobre_tudo, largura_do_app, vista, zona, Acao, Aviso, Situacao, Vista, Zona, APPS_NA_ILHA};
 use nucleo::estilo;
 use nucleo::foco::{Foco, DURACOES};
 use nucleo::gaveta::{self, Gaveta};
@@ -218,6 +221,8 @@ struct App {
     cheia: bool,
     /// A versão nova de que a pessoa já foi avisada.
     avisei_versao: u64,
+    /// O processo que parou de responder.
+    travou: u32,
     gfx: Rc<Gfx>,
     par: Par,
     cena: Cena,
@@ -349,6 +354,7 @@ fn escolher_telas(cfg: &Config) -> (Tela, Tela, usize) {
 impl App {
     fn novo() -> Result<App> {
         let cfg = ler_config().unwrap_or_default();
+        socorro::AVISAR.store(cfg.avisar_travados, std::sync::atomic::Ordering::Relaxed);
         let cores = cores(&cfg, sistema());
         let (tela, tela_barra, telas) = escolher_telas(&cfg);
         let gfx = Gfx::new()?;
@@ -362,6 +368,7 @@ impl App {
             telas,
             cheia: false,
             avisei_versao: 0,
+            travou: 0,
             gfx,
             par,
             cena,
@@ -1089,6 +1096,7 @@ impl App {
         if std::mem::replace(&mut self.cheia, cheia) != cheia {
             self.par.alarme(ENXUGAR, 5000);
             uso::tela_cheia(cheia);
+            socorro::CHEIA.store(cheia, std::sync::atomic::Ordering::Relaxed);
         }
         self.conferir_jogo(j.is_some_and(|(_, maximizada)| !maximizada));
         if let Some(b) = &mut self.barra {
@@ -1492,6 +1500,16 @@ impl App {
                 return self.alternar_foco(0);
             }
             Acao::Microfone => return self.silenciar(),
+            Acao::EsperarTravado => {
+                self.sit.aviso = None;
+                return self.atualizar(false);
+            }
+            Acao::FecharTravado => {
+                let pid = self.travou;
+                std::thread::spawn(move || programas::encerrar(&[pid]));
+                self.sit.aviso = None;
+                return self.atualizar(false);
+            }
             Acao::CopiarCodigo => {
                 self.segredo = std::mem::take(&mut self.dados.codigo.0);
                 copiar::copiar(self.par.toque, &self.segredo);
@@ -1577,9 +1595,9 @@ impl App {
         self.saindo.push(oque);
         self.par.alarme(DESPEDIR, 150);
     }
-    /// Aberta para receber um arquivo, a metade da direita converte.
-    fn no_converter(&self, x: i32) -> bool {
-        x > (self.tela.area.0 + self.tela.area.2) / 2
+    /// O cartão que está embaixo do arquivo que vem sendo arrastado.
+    fn zona_em(&self, x: i32) -> Zona {
+        zona((x as f32 - (self.tela.area.0 + self.tela.area.2) as f32 / 2.0) / self.tela.escala)
     }
     fn abrir_painel(&mut self, c: Comando) {
         let mesmo = self.painel.as_ref().is_some_and(|p| p.qual == c);
@@ -2401,12 +2419,24 @@ impl App {
                 self.atualizar(false)?;
             }
             Evento::ArrastandoEm(x) => {
-                let no_converter = self.no_converter(x);
-                if std::mem::replace(&mut self.dados.no_converter, no_converter) != no_converter && self.sit.soltando {
+                let zona = self.zona_em(x);
+                if std::mem::replace(&mut self.dados.zona, zona) != zona && self.sit.soltando {
                     self.atualizar(true)?;
                 }
             }
-            Evento::Soltaram(arquivos, x) if self.no_converter(x) => converter::receber(arquivos),
+            Evento::Soltaram(arquivos, x) if self.zona_em(x) != Zona::Guardar => match self.zona_em(x) {
+                Zona::Converter => converter::receber(arquivos),
+                Zona::Celular => celular::mandar(arquivos),
+                _ => quem::receber(arquivos),
+            },
+            Evento::Travou(pid) => {
+                let ocupada = self.cheia || self.foco.is_some() || self.painel.is_some() || !self.cfg.avisar_travados;
+                if !ocupada && socorro::da_para_fechar(pid) {
+                    self.dados.travou = programas::nome(pid);
+                    self.travou = pid;
+                    self.avisar(Aviso::Travou, 15_000)?;
+                }
+            }
             // Com o painel dele aberto, o resultado já está à vista
             Evento::Converteu(arquivos) if !self.painel.as_ref().is_some_and(|p| p.qual == Comando::Converter) => {
                 let Some(ultimo) = arquivos.last().cloned() else { return Ok(()) };
@@ -2502,6 +2532,7 @@ impl App {
                 let nova = ler_config().unwrap_or_else(|| self.cfg.clone());
                 if nova != self.cfg && nova.mesma_cara(&self.cfg) {
                     // Só ligou ou desligou algo: nada da ilha muda de lugar, e o painel aberto continua aberto
+                    socorro::AVISAR.store(nova.avisar_travados, std::sync::atomic::Ordering::Relaxed);
                     self.cfg = nova;
                     self.vestir_menus();
                     self.ligar_avisos();
@@ -2790,6 +2821,7 @@ fn rodar() -> Result<()> {
     let mut app = App::novo()?;
     som::iniciar();
     midia::iniciar();
+    socorro::vigiar();
     vigias::configuracao();
     vigias::privacidade();
     vigias::energia();

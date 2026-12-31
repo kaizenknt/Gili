@@ -1,7 +1,7 @@
 //! Como cada vista é pintada. As medidas são as mesmas da ilha antiga.
 use crate::desempenho::Uso;
 use nucleo::cores::Cores;
-use nucleo::estado::{botoes, largura_do_app, linha_da_gaveta, linha_do_app, miniatura, Acao, Aviso, Vista, LETRA};
+use nucleo::estado::{botoes, cartao_da_zona, largura_do_app, linha_da_gaveta, linha_do_app, miniatura, Acao, Aviso, Vista, Zona, LETRA, ZONAS};
 use nucleo::gaveta::Item;
 use nucleo::minimizados::Carga;
 use nucleo::texto::faixa;
@@ -31,8 +31,10 @@ pub struct Dados {
     pub baixado: Option<String>,
     /// E não veio da internet: saiu do conversor.
     pub convertido: bool,
-    /// O arquivo que está sendo arrastado está do lado de converter.
-    pub no_converter: bool,
+    /// Em cima de qual cartão está o arquivo que está sendo arrastado.
+    pub zona: Zona,
+    /// O nome do programa que parou de responder.
+    pub travou: String,
     /// As linhas da gaveta e se há mais para cima e para baixo.
     pub gaveta: Vec<Item>,
     pub gaveta_sobra: (bool, bool),
@@ -231,10 +233,8 @@ pub fn pintar(p: &mut Painter, v: Vista, d: &Dados, c: &Cores, sobre: Sobre) {
             p.text("Arraste a imagem ou clique nela", rect(170.0, 34.0, largura, 18.0), t(12.0, 400, c.sutil));
         }
         Vista::Soltar => {
-            let metade = (w - 30.0) / 2.0;
-            let lados = [('\u{E8B7}', "Guardar", !d.no_converter), ('\u{E8AB}', "Converter", d.no_converter)];
-            for (i, (glifo, nome, aqui)) in lados.into_iter().enumerate() {
-                let r = rect(10.0 + i as f32 * (metade + 10.0), 10.0, metade, 80.0);
+            for (i, (zona, glifo, nome)) in ZONAS.into_iter().enumerate() {
+                let (r, aqui) = (cartao_da_zona(i), zona == d.zona);
                 let cor = if aqui { c.destaque } else { c.sutil };
                 p.fill(r, 20.0, cor.alpha(if aqui { 0.2 } else { 0.08 }));
                 if aqui {
@@ -389,6 +389,12 @@ pub fn pintar(p: &mut Painter, v: Vista, d: &Dados, c: &Cores, sobre: Sobre) {
             let size = (14.0 * r.w / p.measure(&d.alarme, 14.0, 600).max(1.0)).clamp(11.5, 14.0);
             p.text(&d.alarme, r, t(size, 600, c.texto));
         }
+        Vista::Aviso(Aviso::Travou) => {
+            p.icon('\u{E7BA}', rect(18.0, h / 2.0 - 10.0, 20.0, 20.0), 19.0, LARANJA);
+            let largura = w - 52.0 - 178.0;
+            p.text(&d.travou, rect(52.0, 14.0, largura, 21.0), t(14.0, 600, c.texto));
+            p.text("Parou de responder", rect(52.0, 35.0, largura, 18.0), t(12.0, 400, c.sutil));
+        }
         Vista::Aviso(Aviso::Codigo) => {
             let (codigo, quem) = &d.codigo;
             p.icon('\u{E8D7}', rect(18.0, h / 2.0 - 10.0, 20.0, 20.0), 18.0, c.destaque);
@@ -437,7 +443,7 @@ pub fn pintar(p: &mut Painter, v: Vista, d: &Dados, c: &Cores, sobre: Sobre) {
             p.text(&d.recado, rect(42.0, 0.0, w - 58.0, h), t(14.0, 400, c.texto));
         }
     }
-    if v.expandida() || matches!(v, Vista::Aviso(Aviso::Mensagem | Aviso::Alarme | Aviso::Codigo)) {
+    if v.expandida() || matches!(v, Vista::Aviso(Aviso::Mensagem | Aviso::Alarme | Aviso::Codigo | Aviso::Travou)) {
         for (r, acao) in botoes(v) {
             botao(p, r, acao, d, c, sobre.filter(|s| s.0 == acao).map(|s| s.1));
         }
@@ -532,6 +538,13 @@ fn botao(p: &Painter, r: Rect, acao: Acao, d: &Dados, c: &Cores, mouse: Option<b
             }
             let cor = if mudo { Color::WHITE } else { c.texto };
             return p.icon(if mudo { '\u{F781}' } else { '\u{E720}' }, r, if grande { 20.0 } else { 16.0 }, cor);
+        }
+        Acao::FecharTravado | Acao::EsperarTravado => {
+            let fechar = acao == Acao::FecharTravado;
+            let cor = if fechar { VERMELHO } else { c.sobre };
+            p.fill(r, r.h / 2.0, if mouse.is_some() { cor.mix(c.texto, 0.18) } else { cor });
+            let (texto, cor) = if fechar { ("Fechar", Color::WHITE) } else { ("Esperar", c.texto) };
+            return p.text(texto, r, em(Align::Center, t(12.5, 600, cor)));
         }
         Acao::PararAlarme | Acao::AdiarAlarme => {
             let parar = acao == Acao::PararAlarme;

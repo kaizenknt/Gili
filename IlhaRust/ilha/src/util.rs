@@ -159,6 +159,12 @@ pub enum Comando {
     Ar = 21,
     /// O conversor de arquivos. Só existe aqui.
     Converter = 22,
+    /// Fechar o que travou. Só existe aqui.
+    Socorro = 23,
+    /// Quem está usando um arquivo. Só existe aqui.
+    Quem = 24,
+    /// Mandar para o celular e receber dele. Só existe aqui.
+    Celular = 25,
 }
 /// A janela e o processo do Ilha.exe que nos abriu.
 static PRINCIPAL: (AtomicIsize, AtomicU32) = (AtomicIsize::new(0), AtomicU32::new(0));
@@ -188,7 +194,7 @@ pub fn pedir(c: Comando) {
 pub fn pedir_de_fora(c: Comando) {
     if matches!(
         c,
-        Comando::Rapido | Comando::Responder | Comando::Alarmes | Comando::Qr | Comando::Ar | Comando::Converter
+        Comando::Rapido | Comando::Responder | Comando::Alarmes | Comando::Qr | Comando::Ar | Comando::Converter | Comando::Socorro | Comando::Quem | Comando::Celular
     ) {
         return;
     }
@@ -218,7 +224,15 @@ pub fn pedir_de_fora(c: Comando) {
         Comando::Downloads => abrir_avulsa("--balao downloads"),
         Comando::Capturas => abrir_avulsa("--balao capturas"),
         Comando::Clima => abrir_avulsa("--balao clima"),
-        Comando::Rapido | Comando::Responder | Comando::Alarmes | Comando::Qr | Comando::Ar | Comando::Converter => {}
+        Comando::Rapido
+        | Comando::Responder
+        | Comando::Alarmes
+        | Comando::Qr
+        | Comando::Ar
+        | Comando::Converter
+        | Comando::Socorro
+        | Comando::Quem
+        | Comando::Celular => {}
     }
 }
 /// Fecha o programa devolvendo ao Windows o espaço das barras e a barra de tarefas.
