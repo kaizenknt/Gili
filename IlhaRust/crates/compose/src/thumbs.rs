@@ -195,8 +195,10 @@ impl Thumbs {
             self.wanted = full;
         }
         let Some(t) = &self.tree else { return };
-        for (source, _, to) in list {
-            if let Some(p) = self.shown.iter_mut().find(|p| p.source == *source) {
+        // The same window may be there twice, in two sizes.
+        for (source, at, to) in list {
+            let same = |p: &&mut Pic| p.source == *source && (p.at.w - at.w).abs() < 1.5 && (p.at.h - at.h).abs() < 1.5;
+            if let Some(p) = self.shown.iter_mut().find(same) {
                 let _ = p.head(t, *to, time);
             }
         }

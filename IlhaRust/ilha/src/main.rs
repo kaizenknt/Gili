@@ -30,6 +30,7 @@ mod desinstalar;
 mod despertar;
 mod discos;
 mod dock;
+mod elenco;
 mod energia;
 mod espiar;
 mod evento;
@@ -219,6 +220,7 @@ const M_DISCO: usize = 94;
 const M_FOCO_MUSICA: usize = 95;
 const M_TOMAR: usize = 98;
 const M_PALCO: usize = 6690;
+const M_ELENCO: usize = 6696;
 const M_ENERGIA: usize = 6691;
 const M_TELA: usize = 6692;
 const M_CODIGO: usize = 6693;
@@ -321,6 +323,7 @@ struct App {
     relogio: Option<Relogio>,
     tinta: Option<tinta::Tinta>,
     palco: Option<palco::Palco>,
+    elenco: Option<elenco::Elenco>,
     rastro: Option<RastroDoMouse>,
     mosaico: Option<Mosaico>,
     animador: Option<Animador>,
@@ -462,6 +465,7 @@ impl App {
             relogio: None,
             tinta: None,
             palco: None,
+            elenco: None,
             rastro: None,
             mosaico: None,
             animador: None,
@@ -798,6 +802,16 @@ impl App {
             self.par.alarme(ORGANIZAR, 300); // depois de as barras tomarem o lugar delas
         }
 
+        if !self.elenco.as_ref().is_some_and(|p| self.cfg.palco && p.serve(&self.gfx, self.tela_barra)) {
+            self.tirar_elenco();
+            if self.cfg.palco {
+                match elenco::Elenco::novo(&self.gfx, self.tela_barra, self.cfg.modo_leve) {
+                    Ok(p) => self.elenco = Some(p),
+                    Err(e) => falhou("palco", e),
+                }
+            }
+        }
+
         let serve = self.lateral.as_ref().is_some_and(|l| l.serve(&self.gfx, self.tela_barra));
         if !estilo::painel_lateral(&e) || !serve {
             self.lateral = None;
@@ -848,6 +862,22 @@ impl App {
         self.arrumar_tecla();
         if self.qual_inicio().is_some() {
             self.guardados.renovar(e == "Console"); // a lista já fica pronta para o primeiro clique
+        }
+    }
+    /// As janelas voltam ao lugar delas e a cortina some.
+    fn tirar_elenco(&mut self) {
+        let Some(mut p) = self.elenco.take() else { return };
+        if !self.cfg.modo_leve && p.serve(&self.gfx, self.tela_barra) && p.despedir().is_ok() {
+            self.sumindo(Box::new(p));
+        }
+        self.par.alarme(ENXUGAR, 3000);
+        self.organizar_logo();
+    }
+    fn conferir_elenco(&mut self) {
+        let pode = !self.cheia && !self.ausente;
+        if let Some(Err(e)) = self.elenco.as_mut().map(|p| p.conferir(pode, &mut self.guardados)) {
+            util::anotar(&format!("palco: {e}"));
+            self.elenco = None;
         }
     }
     fn arrumar_tecla(&self) {
@@ -970,6 +1000,11 @@ impl App {
     fn janela_apareceu(&mut self, h: isize) {
         let botao = self.botao_na_barra(h);
         self.animar(|a| a.conheceu(h, botao));
+    }
+    /// Liga ou desliga o Palco; a configuração gravada é que o põe e tira.
+    fn alternar_elenco(&mut self) {
+        let sim = !self.cfg.palco;
+        util::mudar_json(|v| v["Palco"] = sim.into());
     }
     fn organizar_logo(&self) {
         if self.mosaico.is_some() {
@@ -1327,6 +1362,7 @@ impl App {
         }
         self.afundar();
         self.conferir_palco();
+        self.conferir_elenco();
         rastro::pausar(self.cheia || self.ausente);
         avisos::descansar(self.cheia || self.ausente);
         self.arrumar_tecla();
@@ -2128,7 +2164,10 @@ impl App {
             Item::Chave(M_PALAVRA, "Letra palavra por palavra", self.cfg.letra_por_palavra),
             Item::Chave(M_DISCO, "Capa da música girando", self.cfg.disco_girando),
         ]);
-        let mut janelas = vec![Item::Chave(M_ALTTAB, "Alt+Tab da ilha", self.cfg.alt_tab_proprio)];
+        let mut janelas = vec![
+            Item::Chave(M_ELENCO, "Palco: uma janela por vez", self.cfg.palco),
+            Item::Chave(M_ALTTAB, "Alt+Tab da ilha", self.cfg.alt_tab_proprio),
+        ];
         janelas.push(Item::Opcao(0, "Visual dele", false));
         janelas.extend(visuais);
         janelas.extend([
@@ -2205,6 +2244,7 @@ impl App {
             }
             M_GAVETA => self.abrir_gaveta()?,
             M_PALCO => self.alternar_palco()?,
+            M_ELENCO => self.alternar_elenco(),
             M_ESCURO => tema::alternar(&self.cfg),
             M_ALARMES => util::pedir(Comando::Alarmes),
             M_DISCO => {
@@ -2552,6 +2592,9 @@ impl App {
                     if let Some(a) = &self.alternador {
                         a.sujar();
                     }
+                    if let Some(p) = &self.elenco {
+                        p.sujar();
+                    }
                 }
                 if let Some(p) = &mut self.painel {
                     p.icone(&caminho, &imagem)?;
@@ -2670,6 +2713,26 @@ impl App {
                     }
                 }
                 Qual::Tinta => {}
+                Qual::Elenco => {
+                    let Some(p) = &mut self.elenco else { return Ok(()) };
+                    match p.tratar(e, &mut self.guardados)? {
+                        elenco::Pediu::Nada => {}
+                        elenco::Pediu::Sair => self.alternar_elenco(),
+                        elenco::Pediu::Menu(h) => {
+                            let mut itens = vec![];
+                            if h.is_some() {
+                                itens.extend([Item::Opcao(1, "Minimizar", true), Item::Opcao(2, "Fechar", true), Item::Linha]);
+                            }
+                            itens.push(Item::Opcao(3, "Sair do Palco", true));
+                            match (menu(self.par.toque, mouse(), &itens, self.cores.claro), h) {
+                                (1, Some(h)) => abertas::minimizar(h),
+                                (2, Some(h)) => abertas::fechar(h),
+                                (3, _) => self.alternar_elenco(),
+                                _ => {}
+                            }
+                        }
+                    }
+                }
                 Qual::Palco => {
                     let Some(p) = &mut self.palco else { return Ok(()) };
                     match p.tratar(e)? {
@@ -2761,6 +2824,7 @@ impl App {
                 if self.ausente && janelas::alguem_mexendo() {
                     self.ausente = false; // o aviso de que a tela acendeu se perdeu
                 }
+                self.conferir_elenco(); // na hora: a janela nova já está na frente da lateral
                 avisos::olhou(h);
                 self.revisoes = 0;
                 self.par.alarme(REVER, 1500);
@@ -2857,6 +2921,14 @@ impl App {
                 _ => quem::receber(arquivos),
             },
             Evento::Palco => self.alternar_palco()?,
+            Evento::AlternarPalco => self.alternar_elenco(),
+            Evento::FundoDoPalco(c) => {
+                if let Some(p) = &mut self.elenco {
+                    p.chegou_papel(c, &mut self.guardados)?;
+                    self.par.alarme(ENXUGAR, 3000);
+                }
+                self.conferir_elenco(); // um jogo pode ter começado enquanto isso
+            }
             Evento::CorDoVidro(cor, soltou) => {
                 if self.cfg.cor_do_vidro != cor {
                     self.cfg.cor_do_vidro = cor.clone();
@@ -3222,7 +3294,7 @@ impl App {
             CAPTURA => self.largar_captura(),
             ORGANIZAR => {
                 // Uma janela que está sendo levada entra no arranjo quando for solta
-                if let Some(m) = self.mosaico.as_mut().filter(|_| !levar::levando()) {
+                if let Some(m) = self.mosaico.as_mut().filter(|_| !levar::levando() && self.elenco.is_none()) {
                     m.organizar(&self.tela_barra);
                 }
                 Ok(())

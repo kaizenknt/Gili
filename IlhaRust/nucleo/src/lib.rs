@@ -22,6 +22,7 @@ pub mod converter;
 pub mod cores;
 pub mod desinstalar;
 pub mod dock;
+pub mod elenco;
 pub mod espiar;
 pub mod estado;
 pub mod estilo;

@@ -386,6 +386,8 @@ Só se lê de quem é e quando chegou, nunca o texto. A cada 1,5 s uma pergunta 
 
 **Widgets que inclinam:** só os soltos, com o mouse em cima, pela composição do Windows (`Solto::olhar`). Parado não custa nada, e no modo leve fica desligado.
 
+**Palco:** `elenco.rs`, com as contas em `nucleo/src/elenco.rs`; no config, `Palco`. Nenhuma janela é escondida nem minimizada. Uma cortina nossa, com o papel de parede, fica logo atrás da janela em uso e cobre as outras; se o programa fechar de repente, está tudo lá. As miniaturas são do próprio Windows (DWM), sem cópia de imagem na nossa memória. Na troca, a cortina vem para a frente só enquanto as duas imagens viajam. O Chrome e os apps feitos com ele param de desenhar quando outra janela os cobre por inteiro, então cada uma da lateral fica alguns pixels abaixo da outra; no modo leve não, e a miniatura deles congela. Vale no monitor do dock. Não entram as janelas minimizadas nem as que estão sempre no topo.
+
 **Iniciar da Ilha:** em grade, com a busca em cima, atalhos e desligar embaixo. No automático abre em cima do botão Iniciar do dock, segue a barra do Windows ou, na Ilha total, sai da ilha. O lugar muda pelo botão direito no próprio menu ou na Central.
 
 **Tamanho do dock:** Mini, Pequeno, Normal ou Grande, no botão direito do dock ou na Central (`DockTamanho`).

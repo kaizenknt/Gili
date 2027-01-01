@@ -47,6 +47,7 @@ pub fn abrir(a: &App, dona: windows::Win32::Foundation::HWND) {
         match p {
             "anotar" => return crate::anotar::abrir(None),
             "galeria" => return crate::galeria::abrir(),
+            "palco" => return enviar(Evento::AlternarPalco),
             _ => {}
         }
         return pedir(match p {

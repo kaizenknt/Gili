@@ -51,6 +51,8 @@ pub struct Config {
     pub disco_girando: bool,
     /// O foco para a música ao começar.
     pub foco_para_musica: bool,
+    /// A janela em uso no meio e as outras em miniatura na lateral.
+    pub palco: bool,
     /// Um código de uso único que chega num aviso ganha um botão de copiar.
     pub mostrar_codigos: bool,
     /// Conta quanto cada programa é usado. Só neste PC.
@@ -172,6 +174,7 @@ impl Default for Config {
             letra_da_musica: "Aberta".into(),
             disco_girando: true,
             foco_para_musica: true,
+            palco: false,
             mostrar_downloads: true,
             silencio_ao_compartilhar: true,
             atualizar_sozinho: true,
@@ -232,6 +235,7 @@ impl Config {
             letra_da_musica: outra.letra_da_musica.clone(),
             disco_girando: outra.disco_girando,
             foco_para_musica: outra.foco_para_musica,
+            palco: outra.palco,
             mostrar_downloads: outra.mostrar_downloads,
             silencio_ao_compartilhar: outra.silencio_ao_compartilhar,
             atualizar_sozinho: outra.atualizar_sozinho,

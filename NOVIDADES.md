@@ -3,6 +3,9 @@
 O que estiver na primeira lista aparece na Central quando a versão sai.
 
 ## Agora
+- Palco: a janela em uso fica grande no meio e as outras viram miniaturas ao vivo na lateral. Clique numa e elas trocam de lugar. Vem desligado: botão direito na ilha, Janelas e área de trabalho, Palco; ou escreva palco no Iniciar. O botão Sair do Palco devolve cada janela ao lugar e ao tamanho que tinha. Em jogo ele sai da frente sozinho.
+
+## Versão 104
 - Anotar o print: Ctrl+Alt+P, escolha um pedaço da tela e risque por cima: seta, caixa, caneta, marca-texto, texto, números em ordem e borrão para esconder senhas. Enter copia. Também no botão Anotar, quando você tira um print comum.
 - Quadros para o papel de parede: no Iniciar, escreva quadros. São pinturas de domínio público do Museu de Arte de Cleveland, em seis temas, em alta qualidade.
 - Widgets soltos na tela se inclinam para o mouse, com uma luz por cima. Os cantos deles também ficaram limpos, sem a sombra cortada.

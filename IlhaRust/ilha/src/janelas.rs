@@ -492,6 +492,11 @@ pub fn ha_tela_cheia() -> bool {
         achou && tela_cheia_em((r.left, r.top, r.right, r.bottom))
     }
 }
+/// Esta janela toma este monitor inteiro, como um jogo ou vídeo?
+pub fn toma_a_tela(h: isize, m: Area) -> bool {
+    let h = HWND(h as _);
+    lugar(h).is_some_and(|a| nucleo::estado::cobre_tudo(a, m)) && !maximizada_comum(h)
+}
 /// Há um jogo ou vídeo em tela cheia neste monitor? Continua valendo quando a pessoa clica em algo no outro monitor.
 pub fn tela_cheia_em(m: Area) -> bool {
     let cobre = |h: HWND| lugar(h).is_some_and(|a| nucleo::estado::cobre_tudo(a, m)) && !maximizada_comum(h);

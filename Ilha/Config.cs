@@ -54,6 +54,7 @@ public class Config
     public string FotosPasta { get; set; } = "";             // pasta do widget de fotos; vazio = Imagens
     public bool DiscoGirando { get; set; } = true;           // a capa da música gira como um disco
     public bool FocoParaMusica { get; set; } = true;         // o foco para a música ao começar
+    public bool Palco { get; set; }                          // a janela em uso no meio, as outras na lateral (elenco.rs)
     public bool MostrarCodigos { get; set; } = true;         // código de login numa notificação ganha um botão de copiar
     public bool MostrarDownloads { get; set; } = true;       // um download que termina aparece na ilha
     public bool SilencioAoCompartilhar { get; set; } = true; // sem avisos enquanto outro programa grava ou transmite a tela

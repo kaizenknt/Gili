@@ -36,6 +36,7 @@ pub enum Qual {
     Pasta = 11,
     Tinta = 12,
     Palco = 13,
+    Elenco = 14,
 }
 impl Qual {
     fn nome(self) -> PCWSTR {
@@ -53,6 +54,7 @@ impl Qual {
             Qual::Pasta => w!("Pasta do dock"),
             Qual::Tinta => w!("Cor da música"),
             Qual::Palco => w!("Tela da música"),
+            Qual::Elenco => w!("Palco"),
         }
     }
     /// Só para ver: os cliques passam direto.
@@ -81,6 +83,7 @@ unsafe extern "system" fn janela(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
         11 => Qual::Pasta,
         12 => Qual::Tinta,
         13 => Qual::Palco,
+        14 => Qual::Elenco,
         _ => return DefWindowProcW(h, m, w, l), // ainda nascendo
     };
     let (x, y) = ((l.0 & 0xFFFF) as i16 as i32, (l.0 >> 16 & 0xFFFF) as i16 as i32);
@@ -161,7 +164,7 @@ impl Quadro {
             if !qual.com_teclado() {
                 ex |= WS_EX_NOACTIVATE;
             }
-            if !matches!(qual, Qual::Relogio | Qual::Tinta | Qual::Palco) {
+            if !matches!(qual, Qual::Relogio | Qual::Tinta | Qual::Palco | Qual::Elenco) {
                 ex |= WS_EX_TOPMOST; // estes ficam embaixo das janelas, ou no meio delas
             }
             if qual.so_de_ver() {
@@ -179,7 +182,7 @@ impl Quadro {
                 let alvo = gfx
                     .compositor
                     .cast::<ICompositorDesktopInterop>()?
-                    .CreateDesktopWindowTarget(j, qual != Qual::Alternador)?; // no Alt+Tab, esse lugar é das imagens
+                    .CreateDesktopWindowTarget(j, !matches!(qual, Qual::Alternador | Qual::Elenco))?; // neles, esse lugar é das imagens
                 let raiz = gfx.compositor.CreateContainerVisual()?;
                 let camada = gfx.layer()?;
                 raiz.Children()?.InsertAtTop(&camada.visual)?;

@@ -85,6 +85,10 @@ pub enum Evento {
     Recortou(crate::recorte::Oque, String),
     /// Caps Lock (falso) ou Num Lock (verdadeiro) foi apertado e solto.
     Trava(bool),
+    /// Liga ou desliga o Palco das janelas (elenco.rs).
+    AlternarPalco,
+    /// O papel de parede, para a cortina do Palco.
+    FundoDoPalco(Option<Capa>),
     /// Abre a tela da música, ou fecha se já está aberta.
     Palco,
     /// A cor do vidro, na mão de quem escolhe; verdadeiro quando soltou: aí fica guardada.

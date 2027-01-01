@@ -19,7 +19,7 @@ pub const PC: &str = "pc:";
 /// Um visual copiado de alguém (visual.rs).
 pub const VISUAL: &str = "gili-1:";
 /// O que se acha pela busca sem ocupar lugar em menu nenhum.
-const PAINEIS: [(&str, &str, &str); 15] = [
+const PAINEIS: [(&str, &str, &str); 16] = [
     ("PC travado: fechar programa", "socorro nao responde congelou lento processos forcar", "socorro"),
     ("Mandar para o celular", "receber enviar arquivo telefone android iphone qr foto", "celular"),
     ("Quem está usando um arquivo", "nao apaga aberto em outro programa excluir", "quem"),
@@ -32,6 +32,7 @@ const PAINEIS: [(&str, &str, &str); 15] = [
     ("Tarefas", "lista afazeres", "tarefas"),
     ("Notas", "anotar bloco", "notas"),
     ("Capturar e anotar", "print captura tela seta texto borrar desenhar", "anotar"),
+    ("Palco: uma janela por vez", "stage miniaturas lateral organizar janelas foco", "palco"),
     ("Quadros para o papel de parede", "galeria museu pintura fundo arte", "galeria"),
     ("Hertz e monitores", "tela hz taxa atualizacao duplicar estender segundo", "telas"),
     (
@@ -200,6 +201,7 @@ pub fn glifo(comando: &str) -> Option<char> {
         c if c.starts_with(PC) => crate::pc::entender(&c[PC.len()..]).map(crate::pc::glifo),
         c if c.starts_with(AR) || c == "painel:ar" => Some('\u{E9CA}'),
         "painel:anotar" => Some('\u{E70F}'),
+        "painel:palco" => Some('\u{E737}'),
         "painel:galeria" => Some('\u{E91B}'),
         c if c.starts_with(VISUAL) => Some('\u{E790}'),
         "painel:telas" => Some('\u{E7F4}'),
