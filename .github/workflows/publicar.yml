@@ -43,6 +43,7 @@ jobs:
       - name: Pacotes
         run: |
           Copy-Item IlhaRust\target\release\IlhaNativa.exe publicar\
+          Copy-Item IlhaRust\nucleo\redes\LICENSE publicar\IlhaLicencas.txt
           Set-Content publicar\compilado.txt (Get-Date -Format o)
           $versao = [int]$env:DEPOIS_DA + [int]$env:GITHUB_RUN_NUMBER
           "VERSAO=$versao" >> $env:GITHUB_ENV

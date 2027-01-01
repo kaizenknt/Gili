@@ -41,3 +41,7 @@ lto = "fat"
 codegen-units = 1
 opt-level = "s"
 strip = true
+
+# A rede da Imagem nítida fica 45% mais lenta se for otimizada para tamanho
+[profile.release.package.nucleo]
+opt-level = 3

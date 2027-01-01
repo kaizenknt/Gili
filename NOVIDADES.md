@@ -3,6 +3,9 @@
 O que estiver na primeira lista aparece na Central quando a versão sai.
 
 ## Agora
+- Imagem nítida muito melhor: agora é uma IA leve que roda no seu PC, sem internet. Uma rede para desenho e outra para foto. Solte uma imagem na ilha, em Fundo, e ligue Imagem nítida.
+
+## Versão 101
 - Tela da música: com a ilha aberta, clique na capa. A capa fica grande e inclina com o mouse, o fundo se mexe com as cores dela e a letra inteira sobe acendendo. Clique num verso para ir até ele; Esc fecha.
 - Blocos grandes: um widget solto na tela pode ser um bloco. Botão direito, Tamanho, Bloco grande: música, relógios do mundo, clima com as próximas horas, calendário, relógio e o novo Processador, memória e vídeo.
 - Ícones de vidro: botão direito no dock, Ajustes do dock.

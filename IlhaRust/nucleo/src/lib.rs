@@ -36,6 +36,7 @@ pub mod minimizados;
 pub mod monitores;
 pub mod mosaico;
 pub mod mostruario;
+pub mod neural;
 pub mod nitidez;
 pub mod opcoes;
 pub mod organizar;
