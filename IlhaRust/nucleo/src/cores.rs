@@ -69,13 +69,17 @@ pub fn escolher_claro(c: &Config, s: Sistema) -> bool {
     }
 }
 
+/// A cor que fica no lugar das do estilo: a da música, ou a que a pessoa escolheu para o vidro.
+pub fn banho(c: &Config, s: Sistema) -> Option<Color> {
+    s.musica.or_else(|| cor(&c.cor_do_vidro))
+}
 /// A cor da capa como fundo: bem escura ou bem clara, para o texto continuar legível.
 pub fn tom(musica: Color, claro: bool) -> Color {
     let (h, s, _) = musica.hsl();
     if claro {
-        Color::from_hsl(h, s.min(0.75), 0.90)
+        Color::from_hsl(h, s.min(0.75), 0.88)
     } else {
-        Color::from_hsl(h, s.min(0.60), 0.13)
+        Color::from_hsl(h, s.min(0.60), 0.17)
     }
 }
 /// E como destaque: clareia ou escurece até se ver bem em cima desse fundo.
@@ -85,8 +89,10 @@ fn realce(musica: Color, claro: bool) -> Color {
 }
 pub fn cores(c: &Config, s: Sistema) -> Cores {
     let claro = escolher_claro(c, s);
-    let paleta = paleta(c).filter(|_| s.musica.is_none());
-    let destaque = (s.musica.map(|m| realce(m, claro)))
+    let banho = banho(c, s);
+    let paleta = paleta(c).filter(|_| banho.is_none());
+    let destaque = banho
+        .map(|m| realce(m, claro))
         .or(if c.usar_cor_do_windows { s.destaque } else { None })
         .or_else(|| cor(&c.cor_de_destaque))
         .unwrap_or(rgb(0x0A84FF));
@@ -100,11 +106,11 @@ pub fn cores(c: &Config, s: Sistema) -> Cores {
             (true, true) => 0xF2F2F7,
         }),
     };
-    let solido = s.musica.map_or(solido, |m| tom(m, claro));
+    let solido = banho.map_or(solido, |m| tom(m, claro));
     let texto = paleta.map_or(rgb(if claro { 0x1C1C1E } else { 0xFFFFFF }), |p| rgb(p.4));
     let vidro = c.fundo == "Vidro" && s.transparencia;
     // O vidro é mais denso embaixo, como se a luz viesse de cima; o texto continua legível sobre qualquer fundo.
-    let base = if paleta.is_none() && s.musica.is_none() && !claro { rgb(0x101014) } else { solido };
+    let base = if paleta.is_none() && banho.is_none() && !claro { rgb(0x101014) } else { solido };
     let fundo = if vidro {
         if claro {
             (base.alpha(0.62), base.alpha(0.74))

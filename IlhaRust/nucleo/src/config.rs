@@ -74,6 +74,10 @@ pub struct Config {
     pub avisar_teclas: bool,
     /// Espaço no Explorador mostra o arquivo sem abrir.
     pub ver_com_espaco: bool,
+    /// A cor do vidro da ilha, do dock, das barras e do Iniciar. Vazio: a do estilo.
+    pub cor_do_vidro: String,
+    /// Normal, Jogo, Estudo ou Relaxar: cada um guarda o papel de parede e a cor dele (modos.rs).
+    pub modo_atual: String,
     pub paleta_ativa: String,
     /// Ícones de programas que aparecem na ilha (nucleo::minimizados::endereco).
     pub ilha_apps: Vec<String>,
@@ -180,6 +184,8 @@ impl Default for Config {
             tempo_de_uso: false,
             painel_blocos: vec![],
             painel_atalhos: vec![],
+            cor_do_vidro: String::new(),
+            modo_atual: String::new(),
             paleta_ativa: String::new(),
             ilha_apps: vec![],
             aparencia: Default::default(),
@@ -231,6 +237,8 @@ impl Config {
             atualizar_sozinho: outra.atualizar_sozinho,
             avisar_travados: outra.avisar_travados,
             musica_toma_conta: outra.musica_toma_conta,
+            cor_do_vidro: outra.cor_do_vidro.clone(),
+            modo_atual: outra.modo_atual.clone(),
             letra_por_palavra: outra.letra_por_palavra,
             avisar_teclas: outra.avisar_teclas,
             ver_com_espaco: outra.ver_com_espaco,

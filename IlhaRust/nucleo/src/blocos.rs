@@ -1,7 +1,7 @@
 //! O que aparece no painel da ilha e em que ordem. A pessoa escolhe; o que ela esconde fica guardado com um `-` na frente.
 
 /// Nome interno e o que se lê na hora de escolher.
-pub const BLOCOS: [(&str, &str); 8] = [
+pub const BLOCOS: [(&str, &str); 9] = [
     ("musica", "Música e letra"),
     ("ceu", "Relógio e clima"),
     ("ligas", "Wi-Fi, Bluetooth e modo escuro"),
@@ -10,6 +10,7 @@ pub const BLOCOS: [(&str, &str); 8] = [
     ("microfone", "Microfone durante chamadas"),
     ("discos", "Pen drives, só quando há um"),
     ("atalhos", "Atalhos"),
+    ("modos", "Modos: Normal, Jogo, Estudo e Relaxar"),
 ];
 pub struct Atalho {
     pub chave: &'static str,
@@ -69,10 +70,10 @@ mod testes {
     #[test]
     fn a_ordem_da_pessoa_vale() {
         let g = |l: &[&str]| l.iter().map(|t| t.to_string()).collect::<Vec<_>>();
-        assert_eq!(blocos(&[]).iter().filter(|b| b.1).count(), 8);
+        assert_eq!(blocos(&[]).iter().filter(|b| b.1).count(), 9);
         assert_eq!(atalhos(&[]).iter().filter(|b| b.1).count(), 5);
         let l = blocos(&g(&["som", "-ceu", "nao existe", "som"]));
-        assert_eq!((l[0], l[1], l.len()), ((4, true), (1, false), 8));
+        assert_eq!((l[0], l[1], l.len()), ((4, true), (1, false), 9));
         let volta = guardar(&l, |i| BLOCOS[i].0);
         assert_eq!((volta[0].as_str(), volta[1].as_str()), ("som", "-ceu"));
         assert_eq!(blocos(&volta), l);

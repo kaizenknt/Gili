@@ -27,6 +27,8 @@ const PLANO_EQUILIBRADO: GUID = GUID::from_u128(0x381b4222_f693_41f8_9e2b_6f3c8a
 pub struct Leitor {
     pub l: Leituras,
     medidor: Medidor,
+    /// Com a placa de vídeo junto: só nasce se o widget do sistema existe.
+    completo: Option<Medidor>,
     trafego: Option<(u64, u64, Instant)>,
     fusos: Option<[Option<DYNAMIC_TIME_ZONE_INFORMATION>; 3]>,
     fim_do_pomodoro: Option<Instant>,
@@ -48,6 +50,7 @@ impl Leitor {
         Leitor {
             l: Leituras::default(),
             medidor: Medidor::simples(),
+            completo: None,
             trafego: None,
             fusos: None,
             fim_do_pomodoro: None,
@@ -66,6 +69,7 @@ impl Leitor {
     pub fn ler(&mut self, widgets: &[(String, String)], tudo: bool) {
         let t = unsafe { GetLocalTime() };
         self.l.agora = Hora {
+            ano: t.wYear,
             mes: t.wMonth,
             dia: t.wDay,
             semana: t.wDayOfWeek,
@@ -113,6 +117,11 @@ impl Leitor {
                 for outro in ["cpu", "ram"] {
                     self.lidos.insert(outro.into(), Instant::now());
                 }
+            }
+            "sistema" => {
+                let uso = self.completo.get_or_insert_with(Medidor::novo).medir();
+                self.l.cpu = uso.cpu.filter(|c| (0.0..=100.0).contains(c)).or(self.l.cpu);
+                (self.l.ram, self.l.gpu) = (uso.memoria, uso.gpu);
             }
             "rede" => {
                 let (r, e) = trafego();
@@ -270,6 +279,7 @@ impl Leitor {
             }
         }
         self.l.clima = c;
+        self.l.horas = HORAS.lock().unwrap_or_else(|x| x.into_inner()).clone();
         self.l.sol = CEU.lock().unwrap_or_else(|x| x.into_inner()).as_ref().filter(|c| c.0 == cidade).and_then(|c| c.2 .1);
     }
     /// As listas públicas da Epic e da Steam, que não pedem conta. De seis em seis horas; sem conexão, em dez minutos.
@@ -327,6 +337,8 @@ fn ofertas() -> Option<Ofertas> {
 
 /// O tempo, e a que horas o sol nasce e se põe.
 type Ceu = (Clima, Option<(u32, u32)>);
+/// O tempo de hora em hora, da última resposta.
+static HORAS: Mutex<Vec<(u16, u16, f64, i64)>> = Mutex::new(vec![]);
 static CEU: Mutex<Option<(String, Instant, Ceu)>> = Mutex::new(None);
 
 /// Para o painel da ilha: o que já se sabe da cidade. Se for velho, busca e avisa por `Evento::Rapido`.
@@ -353,10 +365,11 @@ fn clima_de(cidade: &str) -> Option<Ceu> {
         return Some((Clima::NaoAchei, None));
     };
     let pedido = format!(
-        "/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=1"
+        "/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&hourly=temperature_2m,weather_code&timezone=auto&forecast_days=2"
     );
     let resposta = baixar(w!("api.open-meteo.com"), &pedido)?;
     let achado = (ler_tempo(&resposta, nome)?, nucleo::ceu::ler_sol(&resposta));
+    *HORAS.lock().unwrap_or_else(|x| x.into_inner()) = ler_horas(&resposta);
     *CEU.lock().unwrap_or_else(|x| x.into_inner()) = Some((cidade.to_string(), Instant::now(), achado.clone()));
     Some(achado)
 }

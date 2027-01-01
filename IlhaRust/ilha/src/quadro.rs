@@ -35,6 +35,7 @@ pub enum Qual {
     Horario = 10,
     Pasta = 11,
     Tinta = 12,
+    Palco = 13,
 }
 impl Qual {
     fn nome(self) -> PCWSTR {
@@ -51,6 +52,7 @@ impl Qual {
             Qual::Horario => w!("Relógio e calendário"),
             Qual::Pasta => w!("Pasta do dock"),
             Qual::Tinta => w!("Cor da música"),
+            Qual::Palco => w!("Tela da música"),
         }
     }
     /// Só para ver: os cliques passam direto.
@@ -58,7 +60,7 @@ impl Qual {
         matches!(self, Qual::Relogio | Qual::Efeitos | Qual::Medidor | Qual::Tinta)
     }
     fn com_teclado(self) -> bool {
-        matches!(self, Qual::Iniciar | Qual::Recorte)
+        matches!(self, Qual::Iniciar | Qual::Recorte | Qual::Palco)
     }
 }
 
@@ -78,6 +80,7 @@ unsafe extern "system" fn janela(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
         10 => Qual::Horario,
         11 => Qual::Pasta,
         12 => Qual::Tinta,
+        13 => Qual::Palco,
         _ => return DefWindowProcW(h, m, w, l), // ainda nascendo
     };
     let (x, y) = ((l.0 & 0xFFFF) as i16 as i32, (l.0 >> 16 & 0xFFFF) as i16 as i32);
@@ -158,8 +161,8 @@ impl Quadro {
             if !qual.com_teclado() {
                 ex |= WS_EX_NOACTIVATE;
             }
-            if !matches!(qual, Qual::Relogio | Qual::Tinta) {
-                ex |= WS_EX_TOPMOST; // o relógio fica embaixo das janelas
+            if !matches!(qual, Qual::Relogio | Qual::Tinta | Qual::Palco) {
+                ex |= WS_EX_TOPMOST; // estes ficam embaixo das janelas, ou no meio delas
             }
             if qual.so_de_ver() {
                 ex |= WS_EX_TRANSPARENT | WS_EX_LAYERED;

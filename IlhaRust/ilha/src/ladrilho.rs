@@ -1,7 +1,9 @@
 //! O desenho das peças do dock. Cada uma só é pintada de novo quando o que ela mostra muda.
 use nucleo::avisos::{Andamento, Selo};
 use nucleo::dock::{CoresDoDock, PECA};
-use nucleo::widgets::{Botao, Figura, Linha, Quadro};
+use nucleo::painel::{dia_da_semana, dias_do_mes};
+use nucleo::texto::mes_e_ano;
+use nucleo::widgets::{Bloco, Botao, Figura, Linha, Quadro};
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
 use smooth_shapes::color::{rgb, Color};
 use smooth_shapes::{rect, Rect};
@@ -28,9 +30,15 @@ pub fn bandeja(p: &Painter, c: &CoresDoDock) {
     p.fill(r, 10.0, c.ladrilho);
     p.icon('\u{E70E}', r, 14.0, c.texto);
 }
-pub fn app(p: &Painter, c: &CoresDoDock, icone: Option<&Bitmap>, glifo: char) {
+/// `vidro`: o ícone é um desenho de uma cor só, num ladrilho.
+pub fn app(p: &Painter, c: &CoresDoDock, icone: Option<&Bitmap>, glifo: char, vidro: bool) {
     let r = rect(2.0, 2.0, 44.0, 44.0);
     match icone {
+        Some(b) if vidro => {
+            p.fill(r, 12.0, c.ladrilho);
+            p.stroke(r, 12.0, 1.0, c.texto.alpha(0.16));
+            p.image_fit(b, r.inset(8.5, 8.5), 1.0);
+        }
         Some(b) => p.image_fit(b, r, 1.0),
         None => {
             p.fill(r, 11.0, c.ladrilho);
@@ -161,7 +169,11 @@ pub fn widget(p: &mut Painter, c: &CoresDoDock, q: &Quadro, sobre: Option<Botao>
     }
     match q.ceu {
         Some((minuto, sol)) => ceu(p, area, minuto, sol),
-        None => p.fill(area, 12.0, if q.aceso { c.destaque } else { ladrilho.unwrap_or(c.ladrilho) }),
+        None => p.fill(
+            area,
+            if q.bloco.is_some() { 16.0 } else { 12.0 },
+            if q.aceso { c.destaque } else { ladrilho.unwrap_or(c.ladrilho) },
+        ),
     }
     let no_escuro = q.aceso || q.ceu.is_some();
     let texto = if no_escuro { Color::WHITE } else { c.texto };
@@ -170,6 +182,11 @@ pub fn widget(p: &mut Painter, c: &CoresDoDock, q: &Quadro, sobre: Option<Botao>
         (true, false) => c.sutil,
         (true, true) => Color::WHITE.alpha(0.8),
     };
+    if let Some(b) = &q.bloco {
+        bloco(p, c, b, texto, if no_escuro { Color::WHITE.alpha(0.78) } else { c.sutil });
+        botoes(p, c, q, sobre, texto);
+        return marcas(p, pilha, texto);
+    }
     p.clip(area.inset(2.0, 0.0));
 
     for (i, coluna) in q.colunas.iter().enumerate() {
@@ -204,14 +221,125 @@ pub fn widget(p: &mut Painter, c: &CoresDoDock, q: &Quadro, sobre: Option<Botao>
         let x = 10.0 + fw + 8.0;
         linhas(p, &q.linhas, rect(x, 0.0, fim - x, area.h), Align::Left, &cor);
     }
+    botoes(p, c, q, sobre, texto);
+    p.unclip();
+    marcas(p, pilha, texto);
+}
+fn botoes(p: &Painter, c: &CoresDoDock, q: &Quadro, sobre: Option<Botao>, texto: Color) {
     for (b, glifo, r) in &q.botoes {
         if sobre == Some(*b) {
             p.fill(*r, r.w / 2.0, c.ladrilho);
         }
         p.icon(*glifo, *r, r.w * 0.5, texto);
     }
-    p.unclip();
-    marcas(p, pilha, texto);
+}
+/// Os widgets grandes, cada um com o desenho dele.
+fn bloco(p: &Painter, c: &CoresDoDock, b: &Bloco, texto: Color, sutil: Color) {
+    let a = p.area();
+    let t = |size, weight, align, color| TextStyle {
+        size,
+        weight,
+        align,
+        color,
+        wrap: false,
+    };
+    match b {
+        Bloco::Aneis(l) => {
+            let h = (a.h - 12.0) / l.len() as f32;
+            for (i, (nome, cheio, numero)) in l.iter().enumerate() {
+                let y = 8.0 + i as f32 * h;
+                // Verde, azul e laranja; passando de 85%, vermelho
+                let cor = if *cheio > 0.85 {
+                    rgb(0xFF453A)
+                } else {
+                    rgb([0x30D158, 0x64A8FF, 0xFF9F0A][i % 3])
+                };
+                let meio = (a.cx(), y + 27.0);
+                p.ring(meio.0, meio.1, 24.0, 5.0, *cheio, cor, texto.alpha(0.14));
+                p.text(numero, rect(0.0, meio.1 - 9.0, a.w, 18.0), t(12.0, 600, Align::Center, texto));
+                p.text(nome, rect(0.0, y + 53.0, a.w, 15.0), t(10.5, 600, Align::Center, sutil));
+            }
+        }
+        Bloco::Relogios(l) => {
+            let w = a.w / l.len() as f32;
+            for (i, (nome, horas, minutos, hora, dia)) in l.iter().enumerate() {
+                let (x, y) = (i as f32 * w + w / 2.0, 40.0);
+                // Mostrador claro onde é dia, escuro onde é noite
+                let (fundo, tinta) = if *dia { (rgb(0xF5F5F7), rgb(0x1C1C1E)) } else { (rgb(0x1C1C1E), Color::WHITE) };
+                p.circle(x, y, 28.0, fundo);
+                for h in 0..12 {
+                    let (s, k) = (h as f32 / 12.0 * std::f32::consts::TAU).sin_cos();
+                    p.circle(x + s * 24.0, y - k * 24.0, if h % 3 == 0 { 1.3 } else { 0.7 }, tinta.alpha(0.75));
+                }
+                ponteiro(p, (x, y), *horas, 13.0, 2.8, tinta);
+                ponteiro(p, (x, y), *minutos, 20.0, 1.8, tinta);
+                p.circle(x, y, 2.4, rgb(0xFF9F0A));
+                p.text(nome, rect(x - w / 2.0, 72.0, w, 16.0), t(11.5, 600, Align::Center, texto));
+                p.text(hora, rect(x - w / 2.0, 88.0, w, 15.0), t(11.0, 400, Align::Center, sutil));
+            }
+        }
+        Bloco::Clima {
+            cidade,
+            simbolo,
+            graus,
+            resto,
+            horas,
+        } => {
+            p.text(cidade, rect(16.0, 11.0, a.w - 90.0, 18.0), t(13.0, 600, Align::Left, texto));
+            p.text(graus, rect(16.0, 27.0, 100.0, 40.0), t(32.0, 300, Align::Left, texto));
+            p.text(simbolo, rect(80.0, 30.0, 44.0, 34.0), t(24.0, 400, Align::Left, texto));
+            p.text(resto, rect(124.0, 42.0, a.w - 140.0, 17.0), t(11.5, 400, Align::Right, sutil));
+            let w = (a.w - 20.0) / horas.len().max(1) as f32;
+            for (i, (hora, simbolo, graus)) in horas.iter().enumerate() {
+                let x = 10.0 + i as f32 * w;
+                p.text(hora, rect(x, 73.0, w, 14.0), t(10.0, 600, Align::Center, sutil));
+                p.text(simbolo, rect(x, 87.0, w, 20.0), t(14.0, 400, Align::Center, texto));
+                p.text(graus, rect(x, 107.0, w, 16.0), t(12.0, 600, Align::Center, texto));
+            }
+        }
+        Bloco::Mes { ano, mes, hoje } => {
+            let (ano, mes) = (*ano as i32, *mes as u32);
+            p.text(&mes_e_ano(mes, ano), rect(16.0, 11.0, a.w - 32.0, 22.0), t(14.0, 600, Align::Left, texto));
+            let (x, w) = (12.0, (a.w - 24.0) / 7.0);
+            for (i, d) in ["D", "S", "T", "Q", "Q", "S", "S"].iter().enumerate() {
+                p.text(d, rect(x + i as f32 * w, 37.0, w, 16.0), t(10.5, 600, Align::Center, sutil));
+            }
+            let primeiro = dia_da_semana(ano, mes, 1);
+            let fileiras = (primeiro + dias_do_mes(ano, mes)).div_ceil(7);
+            let h = (a.h - 64.0) / fileiras as f32;
+            for dia in 1..=dias_do_mes(ano, mes) {
+                let i = primeiro + dia - 1;
+                let r = rect(x + (i % 7) as f32 * w, 56.0 + (i / 7) as f32 * h, w, h);
+                let e_hoje = dia == *hoje as u32;
+                if e_hoje {
+                    p.circle(r.cx(), r.cy(), 12.5, c.destaque);
+                }
+                let cor = match e_hoje {
+                    true if c.destaque.contrast(Color::WHITE) < 2.0 => Color::BLACK,
+                    true => Color::WHITE,
+                    _ if i.is_multiple_of(7) => sutil,
+                    _ => texto,
+                };
+                p.text(&dia.to_string(), r, t(12.0, if e_hoje { 700 } else { 400 }, Align::Center, cor));
+            }
+        }
+        Bloco::Hora(hora, data) => {
+            p.text(hora, rect(0.0, 12.0, a.w, 62.0), t(54.0, 300, Align::Center, texto));
+            p.text(data, rect(8.0, 76.0, a.w - 16.0, 20.0), t(13.0, 400, Align::Center, sutil));
+        }
+        Bloco::Musica(titulo, artista) => {
+            p.text(titulo, rect(118.0, 17.0, a.w - 130.0, 22.0), t(15.0, 600, Align::Left, texto));
+            p.text(artista, rect(118.0, 40.0, a.w - 130.0, 18.0), t(12.5, 400, Align::Left, sutil));
+        }
+    }
+}
+/// Um risco feito de pontos bem juntos, saindo do meio. `volta`: de 0 a 1, a partir do alto.
+fn ponteiro(p: &Painter, (x, y): (f32, f32), volta: f32, comprimento: f32, grossura: f32, cor: Color) {
+    let (s, k) = (volta * std::f32::consts::TAU).sin_cos();
+    for i in 0..=(comprimento * 2.0) as i32 {
+        let d = i as f32 / 2.0;
+        p.circle(x + s * d, y - k * d, grossura / 2.0, cor);
+    }
 }
 /// Numa pilha, um risquinho para cada um na beirada direita: o mais forte é o que está à mostra.
 fn marcas(p: &Painter, (qual, quantos): (usize, usize), cor: Color) {
@@ -265,12 +393,7 @@ fn figura(p: &Painter, c: &CoresDoDock, (f, imagem): (&Figura, Option<&Bitmap>),
         Figura::Ponteiros(horas, minutos) => {
             p.arc(x, y, 19.0, 1.5, 0.0, 1.0, c.sutil);
             for (volta, comprimento, grossura, cor) in [(horas, 11.0, 2.6, texto), (minutos, 16.0, 1.7, c.destaque)] {
-                let (s, k) = (volta * std::f32::consts::TAU).sin_cos();
-                // Um risco feito de pontos bem juntos
-                for i in 0..=(comprimento * 2.0) as i32 {
-                    let d = i as f32 / 2.0;
-                    p.circle(x + s * d, y - k * d, grossura / 2.0, cor);
-                }
+                ponteiro(p, (x, y), *volta, comprimento, grossura, cor);
             }
             p.circle(x, y, 2.0, texto);
         }

@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Hora {
+    pub ano: u16,
     pub mes: u16,
     pub dia: u16,
     /// 0 = domingo.
@@ -80,6 +81,10 @@ pub struct Leituras {
     pub volume: Option<(f32, bool)>,
     /// Muda junto com a foto à mostra. `None`: nenhuma ainda.
     pub foto: Option<u32>,
+    /// Uso da placa de vídeo.
+    pub gpu: Option<f32>,
+    /// As próximas horas do tempo: o dia, a hora, os graus e o código.
+    pub horas: Vec<(u16, u16, f64, i64)>,
     pub clima: Clima,
     /// Quando o sol nasce e se põe na cidade, em minutos.
     pub sol: Option<(u32, u32)>,
@@ -119,6 +124,8 @@ impl Default for Leituras {
             capa: None,
             volume: None,
             foto: None,
+            gpu: None,
+            horas: vec![],
             clima: Clima::SemCidade,
             sol: None,
             tarefas: Default::default(),
@@ -157,6 +164,29 @@ pub enum Figura {
     /// Uma foto no widget inteiro, e a série dela.
     Foto(u32),
 }
+/// O desenho próprio de um widget grande.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Bloco {
+    /// Nome, quanto está cheio e o número, um embaixo do outro.
+    Aneis(Vec<(&'static str, f32, String)>),
+    /// Cidade, voltas dos ponteiros, a hora escrita e se é dia lá.
+    Relogios(Vec<(&'static str, f32, f32, String, bool)>),
+    Clima {
+        cidade: String,
+        simbolo: &'static str,
+        graus: String,
+        resto: String,
+        horas: Vec<(String, &'static str, String)>,
+    },
+    Mes {
+        ano: u16,
+        mes: u16,
+        hoje: u16,
+    },
+    Hora(String, String),
+    /// Ao lado do disco: o nome e quem canta. Os botões vêm embaixo.
+    Musica(String, String),
+}
 /// Tamanho P: a figura em cima e as linhas embaixo. Nos outros, a figura à esquerda e as linhas à direita;
 /// sem figura, tudo no meio. `colunas` divide a largura em partes iguais.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -172,6 +202,7 @@ pub struct Quadro {
     pub disco: Option<Disco>,
     /// O céu atrás de tudo: o minuto do dia, e quando o sol nasce e se põe.
     pub ceu: Option<(u32, (u32, u32))>,
+    pub bloco: Option<Bloco>,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Disco {
@@ -221,7 +252,7 @@ pub fn ritmo(tipo: &str, tamanho: &str, l: &Leituras) -> u32 {
         "relogio" if tamanho == "G" => 1,
         "pomodoro" if l.pomodoro.andando => 1,
         "cronometro" if l.cronometro.1 => 1,
-        "cpu" | "ram" | "rede" => 2,
+        "cpu" | "ram" | "rede" | "sistema" => 2,
         "fotos" => 20,
         "internet" if l.internet.wifi => 30, // a força do sinal; o resto o Windows avisa
         "tempo" => 5,
@@ -273,6 +304,9 @@ fn tempo(codigo: i64) -> (&'static str, &'static str) {
 
 /// `tamanho`: P, M ou G (na lateral é sempre P).
 pub fn quadro(tipo: &str, tamanho: &str, l: &Leituras) -> Quadro {
+    if let Some(q) = (tamanho == "X").then(|| bloco(tipo, l)).flatten() {
+        return q;
+    }
     let (p, g) = (tamanho == "P", tamanho == "G");
     let se = |a: f32, b: f32| if p { a } else { b };
     let h = l.agora;
@@ -546,6 +580,17 @@ pub fn quadro(tipo: &str, tamanho: &str, l: &Leituras) -> Quadro {
                 ..Default::default()
             }
         }
+        "sistema" => {
+            let um = |nome: &str, v| vec![forte(numero(v) + "%", if p { 11.0 } else { 14.0 }), sutil(nome, 9.0)];
+            let todos = [um("CPU", l.cpu), um("RAM", l.ram), um("GPU", l.gpu)];
+            if p {
+                return medidor(l.cpu, numero(l.cpu), "CPU");
+            }
+            Quadro {
+                colunas: todos.into_iter().take(if g { 3 } else { 2 }).collect(),
+                ..Default::default()
+            }
+        }
         "fotos" => match l.foto {
             Some(serie) => com(Figura::Foto(serie), vec![]),
             None => icone('\u{E8B9}', 20.0, normal("Fotos", 13.0)),
@@ -593,6 +638,99 @@ pub fn quadro(tipo: &str, tamanho: &str, l: &Leituras) -> Quadro {
     }
 }
 
+/// O desenho de um widget grande, para os que têm um.
+fn bloco(tipo: &str, l: &Leituras) -> Option<Quadro> {
+    let h = l.agora;
+    let volta = |h: u16, m: u16| ((h % 12) as f32 / 12.0 + m as f32 / 720.0, m as f32 / 60.0);
+    let so = |b: Bloco| Quadro {
+        bloco: Some(b),
+        ..Default::default()
+    };
+    Some(match tipo {
+        "sistema" => {
+            let um = |nome, v: Option<f32>| (nome, v.unwrap_or(0.0) / 100.0, v.map_or("--".into(), |v| format!("{v:.0}%")));
+            so(Bloco::Aneis(vec![um("CPU", l.cpu), um("RAM", l.ram), um("GPU", l.gpu)]))
+        }
+        "mundo" => {
+            let cidades = ["Nova York", "Londres", "Tóquio"].into_iter().zip(l.mundo);
+            let um = |(nome, (h, m)): (&'static str, (u16, u16))| {
+                let (a, b) = volta(h, m);
+                (nome, a, b, format!("{h:02}:{m:02}"), (6..18).contains(&h))
+            };
+            so(Bloco::Relogios(cidades.map(um).collect()))
+        }
+        "calendario" => so(Bloco::Mes {
+            ano: h.ano,
+            mes: h.mes,
+            hoje: h.dia,
+        }),
+        "relogio" => so(Bloco::Hora(format!("{:02}:{:02}", h.h, h.m), crate::texto::data(h.semana, h.dia, h.mes))),
+        "clima" => {
+            let Clima::Pronto {
+                cidade,
+                graus,
+                codigo,
+                maxima,
+                minima,
+            } = &l.clima
+            else {
+                return None; // sem a cidade ou sem resposta, o pequeno já explica
+            };
+            let (simbolo, nome) = tempo(*codigo);
+            // A lista vem do começo do dia: daqui em diante é o que interessa
+            let onde = l.horas.iter().position(|x| (x.0, x.1) == (h.dia, h.h)).map_or(l.horas.len(), |i| i + 1);
+            let horas = l.horas[onde..].iter().step_by(2).take(6);
+            Quadro {
+                ceu: Some((h.h as u32 * 60 + h.m as u32, l.sol.unwrap_or(crate::ceu::SEM_CIDADE))),
+                ..so(Bloco::Clima {
+                    cidade: cidade.clone(),
+                    simbolo,
+                    graus: format!("{graus:.0}°"),
+                    resto: format!("{nome} · {minima:.0}° a {maxima:.0}°"),
+                    horas: horas.map(|x| (format!("{:02}h", x.1), tempo(x.3).0, format!("{:.0}°", x.2))).collect(),
+                })
+            }
+        }
+        "tocando" => {
+            let (titulo, artista, tocando) = l.musica.clone().unwrap_or_default();
+            let titulo = if titulo.is_empty() { "Nada tocando".into() } else { titulo };
+            let b = |x: f32, lado: f32| rect(x, 68.0 + (36.0 - lado) / 2.0, lado, lado);
+            Quadro {
+                botoes: vec![
+                    (Botao::Anterior, '\u{E892}', b(114.0, 32.0)),
+                    (Botao::Tocar, if tocando { '\u{E769}' } else { '\u{E768}' }, b(150.0, 36.0)),
+                    (Botao::Proxima, '\u{E893}', b(190.0, 32.0)),
+                ],
+                disco: l.capa.map(|capa| Disco {
+                    onde: rect(12.0, 12.0, 92.0, 92.0),
+                    tocando,
+                    capa,
+                }),
+                ..so(Bloco::Musica(titulo, artista))
+            }
+        }
+        _ => return None,
+    })
+}
+/// As temperaturas de hora em hora, hoje e amanhã: o dia, a hora, os graus e o código.
+pub fn ler_horas(json: &str) -> Vec<(u16, u16, f64, i64)> {
+    let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+    let h = &v["hourly"];
+    let vazia = vec![];
+    let quando = h["time"].as_array().unwrap_or(&vazia).iter().enumerate();
+    quando
+        .filter_map(|(i, t)| {
+            // 2027-01-01T13:00
+            let t = t.as_str()?;
+            Some((
+                t.get(8..10)?.parse().ok()?,
+                t.get(11..13)?.parse().ok()?,
+                h["temperature_2m"][i].as_f64()?,
+                h["weather_code"][i].as_i64()?,
+            ))
+        })
+        .collect()
+}
 /// Para o céu do painel: o desenho, os graus e o resto.
 pub fn resumo(c: &Clima) -> (String, String, String) {
     let so = |t: &str| (String::new(), String::new(), t.to_string());
@@ -671,7 +809,8 @@ impl TempoDeTela {
 mod testes {
     use super::*;
 
-    const TODOS: [&str; 26] = [
+    const TODOS: [&str; 27] = [
+        "sistema",
         "fotos",
         "internet",
         "relogio",
@@ -712,6 +851,33 @@ mod testes {
         }
     }
     #[test]
+    fn blocos_grandes() {
+        let mut l = Leituras {
+            clima: ler_tempo(
+                r#"{"current":{"temperature_2m":21.4,"weather_code":2},"daily":{"temperature_2m_max":[29.0],"temperature_2m_min":[18.0]}}"#,
+                "Natal".into(),
+            )
+            .unwrap(),
+            horas: ler_horas(
+                r#"{"hourly":{"time":["2027-01-01T13:00","2027-01-01T14:00","2027-01-01T15:00","x"],"temperature_2m":[20.0,21.0,22.0,1.0],"weather_code":[0,1,2,3]}}"#,
+            ),
+            ..Default::default()
+        };
+        (l.agora.dia, l.agora.h) = (1, 13);
+        assert_eq!(l.horas.len(), 3);
+        for t in TODOS.iter().filter(|t| crate::dock::tem_bloco(t)) {
+            let (w, h) = crate::dock::medidas_do_widget(t, "X", false, true);
+            let q = quadro(t, "X", &l);
+            assert!(q.bloco.is_some() && h > 100.0, "{t}");
+            assert!(q.botoes.iter().all(|b| b.2.right() < w && b.2.bottom() < h));
+        }
+        let Some(Bloco::Clima { horas, graus, .. }) = quadro("clima", "X", &l).bloco else {
+            panic!()
+        };
+        assert_eq!((graus.as_str(), horas[0].0.as_str(), horas.len()), ("21°", "14h", 1));
+        assert!(quadro("clima", "X", &Leituras::default()).bloco.is_none(), "sem cidade, o texto de sempre");
+    }
+    #[test]
     fn o_disco_toca_e_pausa() {
         let l = Leituras {
             musica: Some(("a".into(), "b".into(), true)),
@@ -730,6 +896,7 @@ mod testes {
     fn relogio_e_data() {
         let l = Leituras {
             agora: Hora {
+                ano: 2027,
                 mes: 12,
                 dia: 25,
                 semana: 5,

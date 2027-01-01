@@ -119,7 +119,7 @@ public partial class CentralWindow
             var lado = Escolha(new[] { ("Antes", "À esquerda dos apps"), ("Depois", "À direita dos apps"),
                                       ("Solto", "Solto na tela") }, dados.Lado.StartsWith("Canto") ? "Solto" : dados.Lado, 184,
                 valor => MudarWidgetsDoDock(l => { if (indice < l.Count) l[indice].Lado = valor; }));
-            var tamanho = Escolha(new[] { ("P", "Pequeno"), ("M", "Médio"), ("G", "Grande") }, dados.Tamanho, 126,
+            var tamanho = Escolha(new[] { ("P", "Pequeno"), ("M", "Médio"), ("G", "Grande"), ("X", "Bloco grande") }, dados.Tamanho, 126,
                 valor => MudarWidgetsDoDock(l => { if (indice < l.Count) l[indice].Tamanho = valor; }));
 
             foreach (var controle in new FrameworkElement[] { remover, descer, subir, lado, tamanho })

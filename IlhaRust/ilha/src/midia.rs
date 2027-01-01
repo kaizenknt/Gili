@@ -5,7 +5,7 @@ use nucleo::andamento::Andamento;
 use smooth_compose::Bitmap;
 use smooth_shapes::color::{accent, Color};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -105,6 +105,8 @@ pub enum Pedido {
     Tempo,
     /// Milissegundos desde o começo da música.
     IrPara(u64),
+    /// A capa precisa ser lida de novo, em outro tamanho (`capa_grande`).
+    Capa,
     TrocouSessao,
     Mudou,
     TocarPausar,
@@ -115,6 +117,12 @@ pub enum Pedido {
 static SEGUINDO: AtomicBool = AtomicBool::new(false);
 pub fn seguir(sim: bool) {
     SEGUINDO.store(sim, SeqCst);
+}
+/// O lado menor da capa, em pixels: o dobro do maior lugar em que ela aparece. Só a tela da música pede mais.
+static LADO: AtomicU32 = AtomicU32::new(144);
+pub fn capa_grande(sim: bool) {
+    LADO.store(if sim { 640 } else { 144 }, SeqCst);
+    pedir(Pedido::Capa);
 }
 static PEDIDOS: OnceLock<Sender<Pedido>> = OnceLock::new();
 
@@ -185,7 +193,7 @@ pub fn iniciar() {
 
         while let Ok(primeiro) = recebe.recv() {
             let mut pedidos = vec![primeiro];
-            if matches!(pedidos[0], Pedido::Mudou | Pedido::TrocouSessao) {
+            if matches!(pedidos[0], Pedido::Mudou | Pedido::TrocouSessao | Pedido::Capa) {
                 // Uma troca de música chega em várias partes: junta tudo numa atualização
                 while let Ok(p) = recebe.recv_timeout(Duration::from_millis(60)) {
                     pedidos.push(p);
@@ -196,6 +204,9 @@ pub fn iniciar() {
             }
             if pedidos.contains(&Pedido::TrocouSessao) {
                 atual = gerente.GetCurrentSession().and_then(ouvir).ok();
+            }
+            if pedidos.contains(&Pedido::Capa) {
+                capa = Default::default();
             }
             if let Some(o) = &mut atual {
                 for p in &pedidos {
@@ -220,7 +231,7 @@ pub fn iniciar() {
             if pedidos.contains(&Pedido::Tempo) {
                 enviar(Evento::Tempo(tempo));
             }
-            if pedidos.iter().any(|p| matches!(p, Pedido::Mudou | Pedido::TrocouSessao)) {
+            if pedidos.iter().any(|p| matches!(p, Pedido::Mudou | Pedido::TrocouSessao | Pedido::Capa)) {
                 enviar(Evento::Musica(atual.as_ref().and_then(|o| ler(&o.sessao, &mut capa).ok().flatten())));
             }
         }
@@ -272,11 +283,11 @@ fn ler(s: &Sessao, guardada: &mut (String, Option<Arc<Capa>>)) -> Result<Option<
     }))
 }
 
-/// Lê a capa já reduzida: o lado menor fica com 144 pixels, o dobro do maior lugar em que ela aparece.
+/// Lê a capa já reduzida: o lado menor fica com `LADO` pixels.
 fn decodificar(r: &IRandomAccessStreamReference) -> Result<Capa> {
     let imagem = BitmapDecoder::CreateAsync(&r.OpenReadAsync()?.join()?)?.join()?;
     let (w, h) = (imagem.PixelWidth()?.max(1), imagem.PixelHeight()?.max(1));
-    let k = (144.0 / w.min(h) as f32).min(1.0);
+    let k = (LADO.load(SeqCst) as f32 / w.min(h) as f32).min(1.0);
     let (w, h) = (((w as f32 * k) as u32).max(1), ((h as f32 * k) as u32).max(1));
     let t = BitmapTransform::new()?;
     t.SetScaledWidth(w)?;

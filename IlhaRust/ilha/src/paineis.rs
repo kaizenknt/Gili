@@ -8,7 +8,7 @@ use crate::painel::{Feito, Painel, AMBIENTE, CAPA};
 use crate::rapido::{self, Novidade, Saida};
 use crate::recorte::Oque;
 use crate::util::{self, Comando};
-use crate::{celular, icones, janelas, leitor, microfone, midia, quem, socorro, uso};
+use crate::{celular, icones, janelas, leitor, microfone, midia, modos, quem, socorro, uso};
 use nucleo::alarme::{self, Alarme};
 use nucleo::ar::{Pedido, EXTRAS, LATERAL, MODOS, VENTOS, VERTICAL};
 use nucleo::blocos::{self, ATALHOS, BLOCOS};
@@ -37,6 +37,8 @@ const TAREFAS_NA_TELA: usize = 8;
 const LISTA: u32 = 100;
 /// Os deslizadores de brilho, de dois em dois.
 const BRILHO: u32 = 40;
+/// Os quatro modos, um número para cada.
+const MODO: u32 = 32;
 /// Os botões da música.
 const MUSICA: u32 = 60;
 const TODOS_OS_BRILHOS: u32 = 18;
@@ -156,6 +158,8 @@ struct Rapido {
     wifi: Option<bool>,
     bluetooth: Option<bool>,
     escuro: bool,
+    /// Qual dos modos.rs.
+    modo: usize,
     mudar_brilho: Sender<(usize, f32)>,
     mudar_radio: Sender<(bool, bool)>,
 }
@@ -183,6 +187,7 @@ impl Rapido {
             wifi: None,
             bluetooth: None,
             escuro: crate::tema::escuro(),
+            modo: modos::qual(&cfg.modo_atual),
             mudar_brilho: rapido::brilho(),
             mudar_radio: rapido::radios(),
         };
@@ -225,6 +230,11 @@ impl Rapido {
                     ligas.push((4, '\u{E708}', "Modo escuro".to_string(), self.escuro));
                     l.push(Linha::Ligas(ligas));
                 }
+                "modos" => l.push(Linha::Escolha {
+                    id: MODO,
+                    opcoes: modos::MODOS.map(String::from).to_vec(),
+                    marcada: self.modo,
+                }),
                 "brilho" => self.do_brilho(&mut l),
                 "som" => self.do_som(&mut l),
                 "discos" => l.extend(self.discos.iter().take(4).enumerate().map(|(i, d)| Linha::Disco {
@@ -1508,6 +1518,10 @@ impl Aberto {
                 21 => drop(microfone::alternar()),
                 30 | 31 => r.organizando = Some((id - 30) as usize),
                 66 => r.acertar_letra = !r.acertar_letra,
+                MODO..36 => {
+                    r.modo = (id - MODO) as usize;
+                    modos::trocar(r.modo);
+                }
                 ORGANIZAR.. => r.arrumar(id - ORGANIZAR),
                 DISCO.. => {
                     let i = id - DISCO;

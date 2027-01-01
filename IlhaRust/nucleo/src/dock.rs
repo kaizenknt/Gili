@@ -1,6 +1,6 @@
 //! O dock: o que aparece, em que ordem, onde fica cada peça e com que cores.
 use crate::config::Config;
-use crate::cores::{cor, cores, escolher_claro, paleta, tom, Sistema};
+use crate::cores::{banho, cor, cores, escolher_claro, paleta, tom, Sistema};
 use serde::{Deserialize, Serialize};
 use smooth_shapes::color::{rgb, Color};
 use smooth_shapes::{rect, Rect};
@@ -205,6 +205,8 @@ pub struct Dados {
     pub dock_fixados: Vec<ItemDock>,
     pub dock_iniciado: bool,
     pub dock_widgets: Vec<WidgetDock>,
+    /// Os ícones viram desenhos de uma cor só em ladrilhos de vidro.
+    pub dock_icones_de_vidro: bool,
     /// A pasta do widget de fotos. Vazio: Imagens.
     pub fotos_pasta: String,
     pub dock_widgets_iniciado: bool,
@@ -466,7 +468,7 @@ pub fn cores_do_dock(c: &Config, s: Sistema, f: Forma) -> CoresDoDock {
         (None, None) if escolher_claro(c, s) => (true, rgb(0xF5F5F7).alpha(0.72), Color::BLACK.alpha(0.13), grafite, Color::BLACK.alpha(0.08)),
         (None, None) => (false, rgb(0x202022).alpha(0.62), Color::WHITE.alpha(0.2), Color::WHITE, Color::WHITE.alpha(0.2)),
     };
-    let (fundo, borda) = s.musica.map_or((fundo, borda), |m| (tom(m, claro).alpha(fundo.a), destaque.alpha(0.4)));
+    let (fundo, borda) = banho(c, s).map_or((fundo, borda), |m| (tom(m, claro).alpha(fundo.a), destaque.alpha(0.4)));
     let fundo = if s.transparencia { fundo } else { fundo.alpha(1.0) };
     CoresDoDock {
         claro,
@@ -646,9 +648,19 @@ pub fn largura_do_widget(tamanho: &str, em_pe: bool) -> f32 {
     }
 }
 
+/// Solto na tela, este widget pode ser um bloco grande, com um desenho só dele?
+pub fn tem_bloco(tipo: &str) -> bool {
+    matches!(tipo, "tocando" | "sistema" | "mundo" | "clima" | "calendario" | "relogio")
+}
 /// Largura e altura do desenho. Solto na tela, o de fotos é grande; no dock todos têm a mesma altura.
 pub fn medidas_do_widget(tipo: &str, tamanho: &str, em_pe: bool, solto: bool) -> (f32, f32) {
     match (tipo, tamanho) {
+        ("tocando", "X") if solto => (316.0, 116.0),
+        ("sistema", "X") if solto => (96.0, 236.0),
+        ("mundo", "X") if solto => (316.0, 112.0),
+        ("clima", "X") if solto => (316.0, 132.0),
+        ("calendario", "X") if solto => (236.0, 236.0),
+        ("relogio", "X") if solto => (236.0, 112.0),
         ("fotos", "P") if solto => (132.0, 132.0),
         ("fotos", "G") if solto => (384.0, 256.0),
         ("fotos", _) if solto => (240.0, 160.0),
@@ -802,6 +814,7 @@ pub fn nome_do_widget(tipo: &str) -> Option<&'static str> {
         "tempo" => "Tempo de tela",
         "cpu" => "Processador",
         "ram" => "Memória",
+        "sistema" => "Sistema",
         "rede" => "Velocidade da rede",
         "internet" => "Internet",
         "bateria" => "Bateria",

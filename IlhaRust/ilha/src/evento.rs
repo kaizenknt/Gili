@@ -85,6 +85,10 @@ pub enum Evento {
     Recortou(crate::recorte::Oque, String),
     /// Caps Lock (falso) ou Num Lock (verdadeiro) foi apertado e solto.
     Trava(bool),
+    /// Abre a tela da música, ou fecha se já está aberta.
+    Palco,
+    /// A cor do vidro, na mão de quem escolhe; verdadeiro quando soltou: aí fica guardada.
+    CorDoVidro(String, bool),
     /// Um programa parou de responder: o processo dele.
     Travou(u32),
     /// Escolher um pedaço da tela.

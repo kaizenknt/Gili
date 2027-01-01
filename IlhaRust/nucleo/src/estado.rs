@@ -173,7 +173,7 @@ impl Vista {
             Vista::Midia { .. } => (380.0, 150.0, 30.0),
             Vista::Captura => (380.0, 108.0, 28.0),
             Vista::Gaveta { itens } => (380.0, 58.0 + itens.max(1) as f32 * 44.0, 28.0),
-            Vista::Soltar => (450.0, 100.0, 28.0),
+            Vista::Soltar => (530.0, 100.0, 28.0),
             Vista::Timer => (340.0, 100.0, 30.0),
             Vista::Chamada => (320.0, 84.0, 28.0),
             Vista::Relogio { apps: 0 } => (300.0, 96.0, 30.0),
@@ -324,22 +324,24 @@ pub enum Zona {
     Converter,
     Celular,
     Quem,
+    Papel,
 }
-pub const ZONAS: [(Zona, char, &str); 4] = [
+pub const ZONAS: [(Zona, char, &str); 5] = [
     (Zona::Guardar, '\u{E8B7}', "Guardar"),
     (Zona::Converter, '\u{E8AB}', "Converter"),
     (Zona::Celular, '\u{E8EA}', "Celular"),
+    (Zona::Papel, '\u{E91B}', "Fundo"),
     (Zona::Quem, '\u{E721}', "Quem usa"),
 ];
 /// O cartão de cada uma.
 pub fn cartao_da_zona(i: usize) -> Rect {
-    let w = (Vista::Soltar.tamanho().0 - 20.0 - 24.0) / 4.0;
+    let w = (Vista::Soltar.tamanho().0 - 20.0 - 32.0) / 5.0;
     rect(10.0 + i as f32 * (w + 8.0), 10.0, w, 80.0)
 }
 /// `x`: a distância até o meio da ilha.
 pub fn zona(x: f32) -> Zona {
     let w = Vista::Soltar.tamanho().0;
-    ZONAS[((x / w + 0.5) * 4.0).clamp(0.0, 3.0) as usize].0
+    ZONAS[((x / w + 0.5) * 5.0).clamp(0.0, 4.0) as usize].0
 }
 
 pub fn linha_do_app(i: u8) -> Rect {

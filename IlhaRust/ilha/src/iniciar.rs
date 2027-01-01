@@ -2,17 +2,17 @@
 //! A janela só existe enquanto ele está aberto.
 use crate::apps::{self, Guardados};
 use crate::barra::{escolher, M_BLOQUEAR, M_DESLIGAR, M_REINICIAR, M_SUSPENDER};
-use crate::evento::NoQuadro;
+use crate::evento::{enviar, Evento, NoQuadro};
 use crate::janelas::{menu, mouse, tela_em, win_mais, Item, Tela};
 use crate::quadro::{com_letra, Quadro, Qual};
 use crate::tarefas::relevo;
-use crate::{desinstalar, util};
+use crate::{desinstalar, midia, util};
 use nucleo::config::Config;
 use nucleo::dock::{igual, nome_para_fixar, Dados, ItemDock};
 use nucleo::estilo;
 use nucleo::iniciar::*;
 use smooth_compose::glass::{fade, go};
-use smooth_compose::{Align, Gfx, Layer, Painter, TextStyle};
+use smooth_compose::{Align, Bitmap, Gfx, Layer, Painter, TextStyle};
 use smooth_motion::Spring;
 use smooth_shapes::color::{rgb, Color};
 use smooth_shapes::{rect, Rect};
@@ -29,7 +29,30 @@ pub const ICONE: u32 = 48;
 /// Na ordem de nucleo::iniciar::PASTAS.
 const GLIFOS: [char; 7] = ['\u{E8A5}', '\u{E8B9}', '\u{E8D6}', '\u{E896}', '\u{E7F4}', '\u{E9F5}', '\u{E713}'];
 
+/// O que aparece no painel ao lado dos apps.
+#[derive(Clone)]
+pub struct Tocando {
+    titulo: String,
+    artista: String,
+    tocando: bool,
+    capa: Option<Rc<Bitmap>>,
+}
+impl Tocando {
+    pub fn de(d: &crate::desenho::Dados, ha: bool) -> Option<Tocando> {
+        (ha && !d.titulo.is_empty()).then(|| Tocando {
+            titulo: d.titulo.clone(),
+            artista: d.artista.clone(),
+            tocando: d.tocando,
+            capa: d.capa.clone(),
+        })
+    }
+}
 pub struct Menu {
+    /// A música, e quanto o menu alargou para ela caber: com ele aberto, a largura não muda.
+    musica: Option<Tocando>,
+    lado: f32,
+    /// As cores do vidro estão à mostra no lugar do título.
+    cores: bool,
     q: Quadro,
     gfx: Rc<Gfx>,
     v: Visual,
@@ -104,6 +127,7 @@ impl Menu {
         v: Visual,
         claro: bool,
         dados: Dados,
+        musica: Option<Tocando>,
         lugar: (&str, Option<[f32; 4]>, i32),
         g: &mut Guardados,
     ) -> Result<Menu> {
@@ -111,19 +135,23 @@ impl Menu {
         let meio = ((tela.area.0 + tela.area.2) / 2, (tela.area.1 + tela.area.3) / 2);
         let area = tela_em(meio).1;
         let (w, h) = tamanho(&v);
+        let lado = if v.grade && musica.is_some() { LADO_DA_MUSICA } else { 0.0 };
         let h = h.min((area.3 - area.1) as f32 / k - 16.0);
         let px = |f: f32| (f * k).round() as i32;
         let ((x, y), desce) = if v.grade {
-            canto(lugar.0, (px(w), px(h)), area, lugar.1, lugar.2, px(12.0))
+            canto(lugar.0, (px(w + lado), px(h)), area, lugar.1, lugar.2, px(12.0))
         } else if qual == estilo::Iniciar::Terminal {
             (((area.0 + area.2 - px(w)) / 2, area.3 - px(h) - px(12.0)), false)
         } else {
             ((area.0, area.3 - px(h)), false)
         };
         let q = Quadro::novo(gfx, Qual::Iniciar)?;
-        q.colocar(x, y, px(w), px(h))?;
+        q.colocar(x, y, px(w + lado), px(h))?;
         let faixa = if v.duas { None } else { Some(faixa_em_pe(gfx, &q, h, k)?) };
         let mut m = Menu {
+            musica,
+            lado,
+            cores: false,
             q,
             gfx: gfx.clone(),
             v,
@@ -158,6 +186,35 @@ impl Menu {
         m.q.focar();
         m.q.alarme(FORA, 50);
         Ok(m)
+    }
+    pub fn musica(&mut self, m: Option<Tocando>, g: &mut Guardados) -> Result<()> {
+        if self.lado == 0.0 {
+            return Ok(());
+        }
+        self.musica = m;
+        self.pintar(g)
+    }
+    /// A cor do vidro mudou com ele aberto.
+    pub fn vestir(&mut self, v: Visual, g: &mut Guardados) -> Result<()> {
+        self.v = v;
+        self.pintar(g)
+    }
+    /// Tudo o que se clica.
+    fn pecas(&self) -> Vec<(Alvo, Rect)> {
+        let mut l = dispor(&self.v, self.tamanho, self.lista.len(), self.rolagem);
+        if self.lado > 0.0 {
+            l.extend(da_musica(self.tamanho));
+        }
+        if self.cores {
+            l.extend(das_cores());
+        }
+        l
+    }
+    /// A cor embaixo do mouse, na faixa.
+    fn escolher_cor(&self, x: i32, soltou: bool) {
+        let r = das_cores()[1].1;
+        let cor = matiz((x as f32 / self.k - r.x) / r.w).hex().to_uppercase();
+        enviar(Evento::CorDoVidro(cor, soltou));
     }
     /// Os ícones que valem a pena guardar com o menu fechado.
     pub fn ficam(&self) -> Vec<String> {
@@ -211,8 +268,7 @@ impl Menu {
 
     fn em(&self, x: i32, y: i32) -> Option<Alvo> {
         let (x, y) = (x as f32 / self.k, y as f32 / self.k);
-        let l = dispor(&self.v, self.tamanho, self.lista.len(), self.rolagem);
-        l.into_iter().find(|a| a.1.contains(x, y)).map(|a| a.0)
+        self.pecas().into_iter().find(|a| a.1.contains(x, y)).map(|a| a.0)
     }
     fn rolar_para(&mut self, r: usize) {
         self.rolagem = rolar(&self.v, self.tamanho, self.lista.len(), r);
@@ -220,6 +276,7 @@ impl Menu {
     /// Devolve se é para fechar.
     pub fn tratar(&mut self, e: NoQuadro, g: &mut Guardados) -> Result<bool> {
         match e {
+            NoQuadro::MouseMexeu(x, _) if self.apertado == Some(Alvo::Matiz) => self.escolher_cor(x, false),
             NoQuadro::MouseMexeu(x, y) => {
                 let s = self.em(x, y);
                 if s != self.sobre {
@@ -232,9 +289,18 @@ impl Menu {
                     self.pintar(g)?;
                 }
             }
-            NoQuadro::Apertou(x, y) => self.apertado = self.em(x, y),
+            NoQuadro::Apertou(x, y) => {
+                self.apertado = self.em(x, y);
+                if self.apertado == Some(Alvo::Matiz) {
+                    self.escolher_cor(x, false);
+                }
+            }
             NoQuadro::Soltou(x, y) => {
                 let era = self.apertado.take();
+                if era == Some(Alvo::Matiz) {
+                    self.escolher_cor(x, true);
+                    return Ok(false);
+                }
                 if let Some(a) = self.em(x, y).filter(|a| era == Some(*a)) {
                     return self.clicar(a, g);
                 }
@@ -335,7 +401,25 @@ impl Menu {
                 self.pintar(g)?;
                 return Ok(false);
             }
-            Alvo::Busca => return Ok(false),
+            Alvo::Busca | Alvo::Matiz => return Ok(false),
+            Alvo::Cores => {
+                self.cores = !self.cores;
+                self.pintar(g)?;
+                return Ok(false);
+            }
+            Alvo::SemCor => {
+                enviar(Evento::CorDoVidro(String::new(), true));
+                return Ok(false);
+            }
+            Alvo::Musica(i) => {
+                midia::pedir(match i {
+                    0 => midia::Pedido::Anterior,
+                    1 => midia::Pedido::TocarPausar,
+                    _ => midia::Pedido::Proxima,
+                });
+                return Ok(false);
+            }
+            Alvo::Capa => enviar(Evento::Palco),
             Alvo::Pasta(i) => util::executar(PASTAS[i].1, "", false),
             Alvo::Executar => win_mais(b'R'),
             Alvo::Desligar => escolher(M_DESLIGAR),
@@ -459,9 +543,9 @@ impl Menu {
     // ---------------------------------------------------------------- desenho
 
     fn pintar(&self, g: &mut Guardados) -> Result<()> {
-        let pecas = dispor(&self.v, self.tamanho, self.lista.len(), self.rolagem);
+        let pecas = self.pecas();
         com_letra(&self.gfx, self.v.fonte, || {
-            self.q.camada.paint(self.tamanho.0, self.tamanho.1, self.k, |p| {
+            self.q.camada.paint(self.tamanho.0 + self.lado, self.tamanho.1, self.k, |p| {
                 self.fundo(p);
                 for (a, r) in &pecas {
                     self.peca(p, *a, *r, g);
@@ -521,7 +605,7 @@ impl Menu {
         p.fill(rect(x + 14.0, risco, LATERAL - 28.0, 1.0), 0.0, v.texto_lateral.alpha(0.25));
     }
     fn fundo_da_grade(&self, p: &mut Painter) {
-        let (v, (w, h)) = (&self.v, self.tamanho);
+        let (v, (w, h)) = (&self.v, (self.tamanho.0 + self.lado, self.tamanho.1));
         p.fill(rect(0.0, 0.0, w, h), v.raio, v.fundo);
         // O rodapé tem a cor da lateral, com os mesmos cantos embaixo
         let r = rect(0.0, h - RODAPE, w, RODAPE);
@@ -538,7 +622,22 @@ impl Menu {
             size,
             ..self.letra(600, Align::Left, v.texto)
         };
-        p.text(titulo, rect(30.0, 74.0, 300.0, 30.0), forte(14.0));
+        if !self.cores {
+            p.text(titulo, rect(30.0, 74.0, 300.0, 30.0), forte(14.0));
+        }
+        if self.lado > 0.0 {
+            let (capa, embaixo) = {
+                let r = da_musica(self.tamanho)[0].1;
+                (r, r.bottom() + 12.0)
+            };
+            let (titulo, artista) = self.musica.as_ref().map_or(("Nada tocando", ""), |m| (&m.titulo, &m.artista));
+            p.text(titulo, rect(capa.x, embaixo, capa.w, 20.0), forte(13.5));
+            let fraco = TextStyle {
+                size: 12.0,
+                ..self.letra(400, Align::Left, v.texto.alpha(0.65))
+            };
+            p.text(artista, rect(capa.x, embaixo + 20.0, capa.w, 18.0), fraco);
+        }
         let nome = std::env::var("USERNAME").unwrap_or_default();
         let c = rect(24.0, h - RODAPE + 13.0, 32.0, 32.0);
         p.fill(c, 16.0, v.realce.alpha(1.0));
@@ -594,6 +693,50 @@ impl Menu {
                 }
                 let glifo = if let Alvo::Pasta(i) = a { GLIFOS[i] } else { '\u{E7E8}' };
                 p.icon(glifo, r, 16.0, v.texto);
+            }
+            Alvo::Cores => {
+                if aceso || self.cores {
+                    p.fill(r, 12.0, v.realce);
+                }
+                // Uma rodinha com as cores
+                for i in 0..12 {
+                    let (de, cor) = (i as f32 / 12.0, matiz(i as f32 / 12.0));
+                    p.arc(r.cx(), r.cy(), 7.0, 3.6, de, de + 0.09, cor);
+                }
+            }
+            Alvo::Matiz => {
+                let paradas: Vec<(f32, Color)> = (0..=12).map(|i| (i as f32 / 12.0, matiz(i as f32 / 12.0))).collect();
+                p.fill_gradient(r, r.h / 2.0, &paradas, true);
+            }
+            Alvo::SemCor => {
+                p.fill(r, r.h / 2.0, v.texto.alpha(if aceso { 0.2 } else { 0.1 }));
+                p.icon('\u{E711}', r, 11.0, v.texto);
+            }
+            Alvo::Capa => {
+                match self.musica.as_ref().and_then(|m| m.capa.as_ref()) {
+                    Some(c) => p.image(c, r, 14.0, 1.0),
+                    None => {
+                        p.fill(r, 14.0, v.texto.alpha(0.07));
+                        p.icon('\u{E8D6}', r, 46.0, v.texto.alpha(0.4));
+                    }
+                }
+                if aceso {
+                    p.fill(r, 14.0, Color::BLACK.alpha(0.38));
+                    p.icon('\u{E740}', r, 24.0, Color::WHITE);
+                }
+            }
+            Alvo::Musica(i) => {
+                let toca = self.musica.as_ref().is_some_and(|m| m.tocando);
+                if aceso || i == 1 {
+                    p.fill(r, r.h / 2.0, if aceso { v.realce } else { v.texto.alpha(0.09) });
+                }
+                let glifo = match i {
+                    0 => '\u{E892}',
+                    1 if toca => '\u{E769}',
+                    1 => '\u{E768}',
+                    _ => '\u{E893}',
+                };
+                p.icon(glifo, r, if i == 1 { 17.0 } else { 15.0 }, v.texto);
             }
             Alvo::Executar | Alvo::Desligar => {}
         }
@@ -657,6 +800,7 @@ impl Menu {
             Alvo::Executar => rotulo(Some('\u{E756}'), "Executar..."),
             Alvo::Desligar => rotulo(Some('\u{E7E8}'), "Desligar"),
             Alvo::Energia => p.icon('\u{E76C}', r, 11.0, cor),
+            Alvo::Cores | Alvo::Matiz | Alvo::SemCor | Alvo::Musica(_) | Alvo::Capa => {} // só no menu da Ilha
         }
     }
     /// Onde a lista está, quando ela não cabe inteira.
@@ -749,6 +893,19 @@ impl Aberto {
         match self {
             Aberto::Menu(m) => m.chegaram(g),
             Aberto::Tela(t) => t.chegaram(g),
+        }
+    }
+    /// A tela cheia de programas não mostra a música nem muda de cor.
+    pub fn musica(&mut self, t: Option<Tocando>, g: &mut Guardados) -> Result<()> {
+        match self {
+            Aberto::Menu(m) => m.musica(t, g),
+            Aberto::Tela(_) => Ok(()),
+        }
+    }
+    pub fn vestir(&mut self, v: Visual, g: &mut Guardados) -> Result<()> {
+        match self {
+            Aberto::Menu(m) => m.vestir(v, g),
+            Aberto::Tela(_) => Ok(()),
         }
     }
     pub fn sujar(&self) {

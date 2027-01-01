@@ -3,6 +3,15 @@
 O que estiver na primeira lista aparece na Central quando a versão sai.
 
 ## Agora
+- Tela da música: com a ilha aberta, clique na capa. A capa fica grande e inclina com o mouse, o fundo se mexe com as cores dela e a letra inteira sobe acendendo. Clique num verso para ir até ele; Esc fecha.
+- Blocos grandes: um widget solto na tela pode ser um bloco. Botão direito, Tamanho, Bloco grande: música, relógios do mundo, clima com as próximas horas, calendário, relógio e o novo Processador, memória e vídeo.
+- Ícones de vidro: botão direito no dock, Ajustes do dock.
+- Qualquer cor no vidro: no Iniciar da Ilha, clique na rodinha de cores embaixo e arraste na faixa.
+- Modos Normal, Jogo, Estudo e Relaxar no painel da ilha: cada um lembra o papel de parede e a cor do vidro.
+- Arraste uma imagem para a ilha e solte em Fundo para virar papel de parede, com a opção Imagem nítida.
+- O Iniciar da Ilha mostra a música ao lado dos apps.
+
+## Versão 100
 - Cor da música em tudo: com a ilha aberta, clique na capa. O dock, as barras, os widgets e o papel de parede ficam na cor do álbum e mudam aos poucos a cada música.
 - A letra acende palavra por palavra, conforme é cantada.
 - Widgets empilhados: arraste um para cima de outro, espere um instante e solte. A roda do mouse troca qual aparece.

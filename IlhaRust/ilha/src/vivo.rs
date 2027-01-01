@@ -52,6 +52,46 @@ impl Canto {
     fn agora(&self) -> f32 {
         self.em + if self.tocando { self.lido.elapsed().as_secs_f32() } else { 0.0 }
     }
+    /// Descobre um pedaço de letra no ritmo dela. `falta`: quanto fica coberto à direita, em pixels, quando já se cantou
+    /// uma parte (de 0 a 1); `quebras`: as partes em que essa conta muda de jeito, como o fim de uma linha da tela.
+    pub fn descobrir(&self, gfx: &Gfx, corte: &InsetClip, quebras: &[f32], falta: impl Fn(f32) -> f32) -> Result<()> {
+        let mut todos = self.pontos.clone();
+        for q in quebras {
+            if let Some(i) = self.pontos.windows(2).position(|p| p[0].1 < *q && *q < p[1].1) {
+                let (a, b) = (self.pontos[i], self.pontos[i + 1]);
+                todos.push((a.0 + (b.0 - a.0) * (q - a.1) / (b.1 - a.1), *q));
+            }
+        }
+        todos.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let pontos: Vec<(f32, f32)> = todos.iter().map(|p| (p.0, falta(p.1))).collect();
+        let agora = self.agora();
+        let i = pontos.partition_point(|p| p.0 <= agora);
+        let de = match (i.checked_sub(1).map(|i| pontos[i]), pontos.get(i)) {
+            (Some(a), Some(b)) => a.1 + (b.1 - a.1) * (agora - a.0) / (b.0 - a.0).max(0.001),
+            (Some(a), None) => a.1,
+            (None, b) => b.map_or(0.0, |b| b.1),
+        };
+        let resta = pontos.last().map_or(0.0, |p| p.0) - agora;
+        if !self.tocando || resta < 0.03 {
+            corte.StopAnimation(h!("RightInset"))?;
+            return corte.SetRightInset(de);
+        }
+        let (a, reta) = (gfx.compositor.CreateScalarKeyFrameAnimation()?, gfx.compositor.CreateLinearEasingFunction()?);
+        a.InsertKeyFrame(0.0, de)?;
+        let mut antes = 0.0;
+        for p in &pontos[i..] {
+            // Dois pontos no mesmo instante: o compositor não aceita
+            let quando = ((p.0 - agora) / resta).clamp(0.0, 1.0);
+            if quando > antes {
+                a.InsertKeyFrameWithEasingFunction(quando, p.1, &reta)?;
+                antes = quando;
+            }
+        }
+        a.SetDuration(TimeSpan {
+            Duration: (resta * 10_000_000.0) as i64,
+        })?;
+        corte.StartAnimation(h!("RightInset"), &a)
+    }
     /// Os dois estão no mesmo ponto: não precisa começar de novo.
     pub fn igual(&self, o: &Canto) -> bool {
         (self.linha, self.tocando) == (o.linha, o.tocando) && self.pontos.len() == o.pontos.len() && (self.agora() - o.agora()).abs() < 0.2
@@ -96,34 +136,7 @@ impl Camada {
             };
             (w - (w - inteira) / 2.0 - feito).max(0.0) * j.k
         };
-        let pontos: Vec<(f32, f32)> = c.pontos.iter().map(|p| (p.0, falta(p.1))).collect();
-        let agora = c.agora();
-        let i = pontos.partition_point(|p| p.0 <= agora);
-        let de = match (i.checked_sub(1).map(|i| pontos[i]), pontos.get(i)) {
-            (Some(a), Some(b)) => a.1 + (b.1 - a.1) * (agora - a.0) / (b.0 - a.0).max(0.001),
-            (Some(a), None) => a.1,
-            (None, b) => b.map_or(0.0, |b| b.1),
-        };
-        let resta = pontos.last().map_or(0.0, |p| p.0) - agora;
-        if !c.tocando || resta < 0.03 {
-            self.corte.StopAnimation(h!("RightInset"))?;
-            return self.corte.SetRightInset(de);
-        }
-        let (a, reta) = (gfx.compositor.CreateScalarKeyFrameAnimation()?, gfx.compositor.CreateLinearEasingFunction()?);
-        a.InsertKeyFrame(0.0, de)?;
-        let mut antes = 0.0;
-        for p in &pontos[i..] {
-            // Dois pontos no mesmo instante: o compositor não aceita
-            let quando = ((p.0 - agora) / resta).clamp(0.0, 1.0);
-            if quando > antes {
-                a.InsertKeyFrameWithEasingFunction(quando, p.1, &reta)?;
-                antes = quando;
-            }
-        }
-        a.SetDuration(TimeSpan {
-            Duration: (resta * 10_000_000.0) as i64,
-        })?;
-        self.corte.StartAnimation(h!("RightInset"), &a)
+        c.descobrir(gfx, &self.corte, &[], falta)
     }
 }
 /// As linhas compridas encolhem um pouco antes de serem cortadas.

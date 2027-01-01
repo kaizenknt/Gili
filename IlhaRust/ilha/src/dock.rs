@@ -90,7 +90,7 @@ enum Conteudo {
         selo: Selo,
     },
     Widget {
-        quadro: Quadro,
+        quadro: Box<Quadro>,
         medida: (f32, f32),
         sobre: Option<Botao>,
         com_icone: bool,
@@ -499,6 +499,10 @@ impl Dock {
     }
     /// A configuração ou o tema mudou.
     pub fn configurar(&mut self, forma: Forma, dados: Dados, cores: CoresDoDock, transparente: bool) -> Result<()> {
+        // Os desenhos de vidro são feitos na cor do texto e a partir do ícone: mudou um dos dois, pede todos de novo
+        if dados.dock_icones_de_vidro != self.dados.dock_icones_de_vidro || dados.dock_icones_de_vidro && cores.texto != self.cores.texto {
+            self.icones.clear();
+        }
         let nova_cara = (forma, cores, transparente) != (self.forma, self.cores, self.transparente);
         let so_as_cores = (forma, cores.claro, transparente) == (self.forma, self.cores.claro, self.transparente);
         (self.forma, self.cores, self.transparente) = (forma, cores, transparente);
@@ -586,6 +590,8 @@ impl Dock {
     fn tamanho_de<'a>(&self, w: &'a WidgetDock) -> &'a str {
         if self.forma.lado.em_pe() && !w.solto() {
             "P"
+        } else if w.tamanho == "X" && !(w.solto() && tem_bloco(&w.tipo)) {
+            "G"
         } else {
             &w.tamanho
         }
@@ -961,7 +967,7 @@ impl Dock {
     }
     /// O tamanho da janela de um widget solto, em pixels.
     fn medida_do_solto(&self, w: &WidgetDock, k: f32) -> (i32, i32) {
-        let (lw, lh) = medidas_do_widget(&w.tipo, &w.tamanho, false, true);
+        let (lw, lh) = medidas_do_widget(&w.tipo, self.tamanho_de(w), false, true);
         let borda = borda_do_solto(&w.tipo) * 2.0;
         (((lw + borda) * k).round() as i32, ((lh + borda) * k).round() as i32)
     }
@@ -1021,7 +1027,7 @@ impl Dock {
                     _ => false,
                 };
                 Conteudo::Widget {
-                    quadro,
+                    quadro: Box::new(quadro),
                     medida,
                     sobre,
                     com_icone,
@@ -1313,7 +1319,7 @@ impl Dock {
             } => {
                 let caminho = if *com_icone { self.icone_de(p) } else { None };
                 let icone = caminho.and_then(|c| self.icones.get(&c)?.clone());
-                ladrilho::app(t, c, icone.as_deref(), *glifo);
+                ladrilho::app(t, c, icone.as_deref(), *glifo, self.dados.dock_icones_de_vidro);
                 let foto = self.icone_de(p).and_then(|c| self.fotos.get(&format!("selo {c}"))?.1.clone());
                 if let Some(a) = andamento {
                     ladrilho::andamento(t, c, *a);
@@ -1972,6 +1978,17 @@ impl Dock {
         }
     }
     pub fn chegou_icone(&mut self, caminho: &str, imagem: &Option<Rc<Bitmap>>) -> Result<()> {
+        // Só um dos dois fica na memória: o ícone ou o desenho de vidro
+        let de_vidro = self.dados.dock_icones_de_vidro && self.icones.contains_key(caminho);
+        let imagem = &match imagem {
+            Some(b) if de_vidro => {
+                let t = self.cores.texto;
+                let tinta = [t.r, t.g, t.b].map(|v| (v * 255.0 + 0.5) as u8);
+                let pixels = nucleo::vidro::desenho(&b.bgra, b.w as usize, b.h as usize, tinta.into());
+                Some(Bitmap::new(b.w, b.h, pixels))
+            }
+            outra => outra.clone(),
+        };
         match self.icones.get_mut(caminho) {
             Some(i) if icones::melhor(imagem, i) => {
                 *i = imagem.clone();
@@ -2128,12 +2145,16 @@ impl Dock {
             // Saiu do dock agora: ganha a janela dele, e a peça some de lá
             let mut s = Solto::novo(&self.gfx, format!("solto {}#0", w.raiz()), i, w.visual.clone(), &self.roupa(&w.visual)?)?;
             let k = self.tela.escala * self.dados.fator();
-            s.medir(self.medida_do_solto(&w, k), k, borda_do_solto(&w.tipo), self.forma.raio)?;
+            let como_solto = WidgetDock {
+                lado: Grupo::Solto.nome().into(),
+                ..w.clone()
+            };
+            s.medir(self.medida_do_solto(&como_solto, k), k, borda_do_solto(&w.tipo), self.forma.raio)?;
             let q = {
                 let com_icone = self.fotos.get(&w.tipo).is_some_and(|f| f.1.is_some());
                 Conteudo::Widget {
-                    quadro: quadro(&w.tipo, &w.tamanho, &self.leitor.l),
-                    medida: medidas_do_widget(&w.tipo, &w.tamanho, false, true),
+                    quadro: Box::new(quadro(&w.tipo, self.tamanho_de(&como_solto), &self.leitor.l)),
+                    medida: medidas_do_widget(&w.tipo, self.tamanho_de(&como_solto), false, true),
                     sobre: None,
                     com_icone,
                     visual: w.visual.clone(),
@@ -2561,7 +2582,7 @@ impl Dock {
             "volume" => som::alternar_mudo(),
             "desempenho" => self.leitor.alternar_desempenho(),
             "leve" => return self.mudar_leve(),
-            "cpu" | "ram" => util::executar("taskmgr.exe", "", false),
+            "cpu" | "ram" | "sistema" => util::executar("taskmgr.exe", "", false),
             "internet" => util::executar(self.leitor.l.internet.onde_mexer(), "", false),
             "lixeira" => util::executar("shell:RecycleBinFolder", "", false),
             "escuro" => {
@@ -2672,6 +2693,7 @@ impl Dock {
                 let mut ajustes = vec![
                     Item::Chave(6, "Botão dos programas minimizados", !self.dados.dock_sem_bandeja),
                     Item::Chave(7, "Número de avisos nos ícones", !self.dados.dock_sem_avisos),
+                    Item::Chave(9, "Ícones de vidro", self.dados.dock_icones_de_vidro),
                     Item::Chave(8, "Pasta Downloads no dock", ja_tem),
                     Item::Linha,
                     Item::Grupo("Tamanho", tamanhos.map(|(i, t)| Item::Texto(20 + i, t.1.into(), marcado(t.2))).collect()),
@@ -2692,6 +2714,7 @@ impl Dock {
                     3 => util::executar("taskmgr.exe", "", false),
                     4 => util::pedir(Comando::Central),
                     5 => enviar(Evento::ModoEscuro),
+                    9 => util::mudar_json(|v| v["DockIconesDeVidro"] = (!self.dados.dock_icones_de_vidro).into()),
                     6 => return self.mudar(|d| d.dock_sem_bandeja = !d.dock_sem_bandeja),
                     7 => {
                         self.mudar(|d| d.dock_sem_avisos = !d.dock_sem_avisos)?;
@@ -2779,8 +2802,9 @@ impl Dock {
             itens.extend([Item::Opcao(1, "Esvaziar a Lixeira", true), Item::Linha]);
         }
         if !self.forma.lado.em_pe() || w.solto() {
-            let tamanhos = [("P", "Pequeno"), ("M", "Médio"), ("G", "Grande")];
-            let opcoes = tamanhos.iter().enumerate().map(|(n, t)| Item::Texto(10 + n, t.1.into(), w.tamanho == t.0));
+            let tamanhos = [("P", "Pequeno"), ("M", "Médio"), ("G", "Grande"), ("X", "Bloco grande")];
+            let quantos = if w.solto() && tem_bloco(&w.tipo) { 4 } else { 3 };
+            let opcoes = tamanhos[..quantos].iter().enumerate().map(|(n, t)| Item::Texto(10 + n, t.1.into(), w.tamanho == t.0));
             itens.push(Item::Grupo("Tamanho", opcoes.collect()));
         }
         if w.tipo == "fotos" {
@@ -2882,9 +2906,9 @@ impl Dock {
                     empilhar(&mut d.dock_widgets, n - 60, i);
                 }
             }),
-            n @ 10..=12 => self.mudar(|d| {
+            n @ 10..=13 => self.mudar(|d| {
                 if vale(d) {
-                    d.dock_widgets[i].tamanho = ["P", "M", "G"][n - 10].into();
+                    d.dock_widgets[i].tamanho = ["P", "M", "G", "X"][n - 10].into();
                 }
             }),
             n => {

@@ -1,6 +1,6 @@
 //! O menu Iniciar próprio e o lançador em tela cheia: cores, o lugar de cada coisa, busca e teclado.
 use crate::config::Config;
-use crate::cores::{escolher_claro, paleta, Sistema};
+use crate::cores::{banho, escolher_claro, paleta, tom, Sistema};
 use crate::estado::Area;
 use crate::estilo::Iniciar;
 use smooth_shapes::color::{rgb, Color};
@@ -208,6 +208,11 @@ pub fn visual(i: Iniciar, c: &Config, s: Sistema, destaque: Color) -> Visual {
                 (None, true) => (rgb(0xF5F5F7), rgb(0xE9E9EE), rgb(0x1C1C1E)),
                 (None, false) => (rgb(0x1C1C1E), rgb(0x26262A), Color::WHITE),
             };
+            // Com uma cor escolhida, o rodapé é a mesma um tom mais claro
+            let (fundo, lateral) = banho(c, s).map_or((fundo, lateral), |m| {
+                let t = tom(m, escolher_claro(c, s));
+                (t, t.mix(texto, 0.06))
+            });
             Visual {
                 fundo: fundo.alpha(0.96),
                 lateral: lateral.alpha(0.96),
@@ -234,6 +239,14 @@ pub enum Alvo {
     Desligar,
     /// Reiniciar, suspender, bloquear e sair.
     Energia,
+    /// O círculo que abre as cores do vidro.
+    Cores,
+    /// Com elas abertas: todas as cores numa faixa, e a volta para a do estilo.
+    Matiz,
+    SemCor,
+    /// No painel da música: voltar, tocar e avançar; e a capa, que abre a tela da música.
+    Musica(u8),
+    Capa,
 }
 /// Nome e o que abrir. No Retrô só cabem as marcadas.
 pub const PASTAS: [(&str, &str, bool); 7] = [
@@ -331,6 +344,28 @@ pub fn canto(onde: &str, (w, h): (i32, i32), livre: Area, botao: Option<[f32; 4]
 /// Os atalhos do rodapé, da direita para a esquerda, depois do botão de desligar.
 const ATALHOS: [usize; 4] = [6, 3, 1, 0];
 
+/// Ao lado dos apps, com uma música tocando: quanto o menu da Ilha alarga, e o que se clica ali.
+pub const LADO_DA_MUSICA: f32 = 220.0;
+pub fn da_musica((w, _): (f32, f32)) -> Vec<(Alvo, Rect)> {
+    let (x, lado) = (w + 4.0, LADO_DA_MUSICA - 26.0);
+    let meio = x + lado / 2.0;
+    vec![
+        (Alvo::Capa, rect(x, 24.0, lado, lado)),
+        (Alvo::Musica(0), rect(meio - 64.0, 24.0 + lado + 62.0, 36.0, 36.0)),
+        (Alvo::Musica(1), rect(meio - 20.0, 24.0 + lado + 60.0, 40.0, 40.0)),
+        (Alvo::Musica(2), rect(meio + 28.0, 24.0 + lado + 62.0, 36.0, 36.0)),
+    ]
+}
+/// A faixa das cores, no lugar do título, e o círculo que tira a cor.
+pub fn das_cores() -> [(Alvo, Rect); 2] {
+    [(Alvo::SemCor, rect(28.0, 76.0, 26.0, 26.0)), (Alvo::Matiz, rect(66.0, 76.0, 420.0, 26.0))]
+}
+/// A cor num ponto da faixa, de 0 a 1.
+pub fn matiz(onde: f32) -> Color {
+    // De seis em seis graus: arrastando, a cor não muda a cada pixel
+    Color::from_hsl((onde.clamp(0.0, 0.99) * 60.0).round() * 6.0, 0.72, 0.5)
+}
+
 fn dispor_grade(v: &Visual, t: (f32, f32), n: usize, rolagem: usize) -> Vec<(Alvo, Rect)> {
     let l = area_da_lista(v, t);
     let w = l.w / COLUNAS as f32;
@@ -341,6 +376,8 @@ fn dispor_grade(v: &Visual, t: (f32, f32), n: usize, rolagem: usize) -> Vec<(Alv
     let y = t.1 - RODAPE + 10.0;
     let mut x = t.0 - 18.0 - 38.0;
     a.push((Alvo::Energia, rect(x, y, 38.0, 38.0)));
+    x -= 42.0;
+    a.push((Alvo::Cores, rect(x, y, 38.0, 38.0)));
     for i in ATALHOS {
         x -= 42.0;
         a.push((Alvo::Pasta(i), rect(x, y, 38.0, 38.0)));

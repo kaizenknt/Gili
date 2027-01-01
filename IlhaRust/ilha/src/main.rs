@@ -50,6 +50,7 @@ mod microfone;
 mod midia;
 mod minimizados;
 mod mixer;
+mod modos;
 mod molduras;
 mod monitores;
 mod mosaico;
@@ -58,6 +59,8 @@ mod opcoes;
 mod organizar;
 mod paineis;
 mod painel;
+mod palco;
+mod papel;
 mod pasta;
 mod previa;
 mod programas;
@@ -203,6 +206,7 @@ const M_ALARMES: usize = 93;
 const M_DISCO: usize = 94;
 const M_FOCO_MUSICA: usize = 95;
 const M_TOMAR: usize = 98;
+const M_PALCO: usize = 6690;
 const M_PALAVRA: usize = 99;
 const M_CODIGOS: usize = 96;
 const M_USO: usize = 97;
@@ -295,6 +299,7 @@ struct App {
     lateral: Option<Lateral>,
     relogio: Option<Relogio>,
     tinta: Option<tinta::Tinta>,
+    palco: Option<palco::Palco>,
     rastro: Option<RastroDoMouse>,
     mosaico: Option<Mosaico>,
     animador: Option<Animador>,
@@ -433,6 +438,7 @@ impl App {
             lateral: None,
             relogio: None,
             tinta: None,
+            palco: None,
             rastro: None,
             mosaico: None,
             animador: None,
@@ -566,21 +572,12 @@ impl App {
         let cor = self
             .dados
             .cor_da_capa
-            .filter(|_| self.cfg.musica_toma_conta && self.cfg.mostrar_midia && self.sit.midia);
+            .filter(|_| (self.cfg.musica_toma_conta || self.palco.is_some()) && self.cfg.mostrar_midia && self.sit.midia);
         let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
         let novo = cor.map_or(0, |c| 1 << 24 | q(c.r) << 16 | q(c.g) << 8 | q(c.b));
         let mudou = MUSICA.swap(novo, std::sync::atomic::Ordering::Relaxed) != novo;
         if mudou {
-            self.cores = cores(&self.cfg, sistema());
-            self.cena.recolorir(&self.cores)?;
-            self.cena.cor_da_musica(self.dados.cor_da_capa)?;
-            self.vestir_menus();
-            self.arrumar_barra()?;
-            self.arrumar_dock()?;
-            self.arrumar_tarefas()?;
-            if let Some(l) = &mut self.lateral {
-                l.cores(self.cores)?;
-            }
+            self.vestir()?;
         }
         match (cor, &self.tinta) {
             (None, _) => self.tinta = None,
@@ -596,6 +593,84 @@ impl App {
             }
         }
         Ok(())
+    }
+    /// Tudo o que já está na tela passa para as cores de agora, aos poucos e sem ser refeito.
+    fn vestir(&mut self) -> Result<()> {
+        let novas = cores(&self.cfg, sistema());
+        let mesmo_vidro = (novas.claro, novas.vidro) == (self.cores.claro, self.cores.vidro);
+        self.cores = novas;
+        if mesmo_vidro {
+            self.cena.recolorir(&self.cores)?;
+        } else {
+            self.cena.cores(&self.cores)?;
+        }
+        self.cena.cor_da_musica(self.dados.cor_da_capa)?;
+        self.vestir_menus();
+        self.arrumar_barra()?;
+        self.arrumar_dock()?;
+        self.arrumar_tarefas()?;
+        if let Some(l) = &mut self.lateral {
+            l.cores(self.cores)?;
+        }
+        let qual = self.cfg_inicio();
+        if let (Some(a), Some(qual)) = (&mut self.inicio, qual) {
+            a.vestir(nucleo::iniciar::visual(qual, &self.cfg, sistema(), self.cores.destaque), &mut self.guardados)?;
+        }
+        Ok(())
+    }
+
+    // ---------------------------------------------------------------- tela da música
+
+    fn alternar_palco(&mut self) -> Result<()> {
+        if self.palco.is_some() {
+            return self.fechar_palco();
+        }
+        if !self.sit.midia || self.cheia {
+            return Ok(());
+        }
+        self.fechar_painel();
+        self.fechar_inicio();
+        let mut p = palco::Palco::novo(&self.gfx, self.tela, self.cfg.modo_leve)?;
+        p.musica(&self.dados.titulo, &self.dados.artista, self.dados.tocando)?;
+        p.imagem(self.dados.capa.as_ref(), self.dados.ambiente.as_ref(), true)?;
+        if self.sit.letra {
+            p.letra(&self.letra.2)?;
+        }
+        p.tempo(self.tempo)?;
+        p.aparecer()?;
+        self.palco = Some(p);
+        self.par.levantar(); // a ilha e o dock continuam por cima
+        midia::capa_grande(true);
+        midia::seguir(true);
+        midia::pedir(midia::Pedido::Tempo);
+        self.sit.mouse = false;
+        self.dados.canto = None; // a letra da tela começa do ponto em que a música está
+        self.tomar_conta()?;
+        self.atualizar(true)?;
+        self.cantar()
+    }
+    fn fechar_palco(&mut self) -> Result<()> {
+        let Some(p) = self.palco.take() else { return Ok(()) };
+        midia::capa_grande(false);
+        if self.cfg.modo_leve || p.despedir().is_err() {
+            drop(p);
+        } else {
+            self.sumindo(Box::new(p));
+        }
+        self.par.alarme(ENXUGAR, 3000);
+        self.tomar_conta()?;
+        self.atualizar(true)
+    }
+    /// Um jogo ou outra janela tomou o monitor dela: não há por que continuar mexendo embaixo.
+    fn conferir_palco(&mut self) {
+        let Some(p) = &self.palco else { return };
+        let coberta = janelas::em_uso()
+            .is_some_and(|(a, maximizada)| cobre_tudo(a, p.tela.area) || maximizada && janelas::tela_em(((a.0 + a.2) / 2, (a.1 + a.3) / 2)).0.area == p.tela.area);
+        if self.cheia || coberta {
+            if let Err(e) = self.fechar_palco() {
+                util::anotar(&format!("tela da música: {e}"));
+            }
+        }
     }
     /// A cor da música e o relógio ficam em cima do papel de parede, nesta ordem.
     fn afundar(&self) {
@@ -760,6 +835,10 @@ impl App {
 
     // ---------------------------------------------------------------- menu Iniciar
 
+    /// O menu que está aberto é um que tem cores próprias para trocar?
+    fn cfg_inicio(&self) -> Option<estilo::Iniciar> {
+        self.qual_inicio().filter(|q| !q.tela_cheia())
+    }
     fn qual_inicio(&self) -> Option<estilo::Iniciar> {
         estilo::lancador(&self.cfg.estilo_ativo).or_else(|| estilo::iniciar(&self.cfg))
     }
@@ -812,7 +891,18 @@ impl App {
             }
             let tela = if onde == "Ilha" { self.tela } else { self.tela_barra };
             let ilha = tela.area.1 + ((self.cfg.topo(self.telas) + 34.0 * self.cfg.fator()) * tela.escala) as i32;
-            Menu::novo(&self.gfx, tela, qual, v, s.claro, dados, (onde, botao, ilha), g).map(|m| Aberto::Menu(Box::new(m)))
+            Menu::novo(
+                &self.gfx,
+                tela,
+                qual,
+                v,
+                s.claro,
+                dados,
+                iniciar::Tocando::de(&self.dados, self.sit.midia && self.cfg.mostrar_midia),
+                (onde, botao, ilha),
+                g,
+            )
+            .map(|m| Aberto::Menu(Box::new(m)))
         };
         match aberto {
             Ok(a) => self.inicio = Some(a),
@@ -870,6 +960,9 @@ impl App {
             self.cfg = c;
         }
         self.fechar_inicio();
+        if self.palco.take().is_some() {
+            midia::capa_grande(false);
+        }
         self.minimizados = None;
         self.horario = None;
         self.pasta = None;
@@ -977,7 +1070,7 @@ impl App {
             }
         }
         let v = vista(&self.cfg, self.sit);
-        midia::seguir(self.sit.painel || matches!(v, Vista::Midia { .. } | Vista::Compacta { letra: true, .. }));
+        midia::seguir(self.sit.painel || self.palco.is_some() || matches!(v, Vista::Midia { .. } | Vista::Compacta { letra: true, .. }));
         let antes = std::mem::replace(&mut self.atual, v);
         if v == antes && !repintar {
             return Ok(());
@@ -1102,7 +1195,7 @@ impl App {
         self.par.desligar(LETRA);
         let Some(t) = self.tempo.filter(|_| self.sit.letra) else { return Ok(()) };
         let vendo = match self.atual {
-            _ if self.sit.painel => self.cfg.letra_da_musica != "Nao",
+            _ if self.sit.painel || self.palco.is_some() => self.cfg.letra_da_musica != "Nao",
             Vista::Midia { letra, .. } | Vista::Compacta { letra, .. } => letra,
             _ => false,
         };
@@ -1122,6 +1215,9 @@ impl App {
         let canto = (self.cfg.letra_por_palavra && !self.cfg.modo_leve)
             .then(|| vivo::Canto::novo(&nucleo::letra::ritmo(&self.letra.2, ms), t.agora(), t.velocidade, t.tocando))
             .flatten();
+        if let Some(p) = &mut self.palco {
+            p.cantar(ms, &canto)?; // tem a letra inteira: sabe sozinha em que verso está
+        }
         let segue = match (&self.dados.canto, &canto) {
             (Some(a), Some(b)) => a.igual(b),
             (a, b) => a.is_none() && b.is_none(),
@@ -1131,6 +1227,7 @@ impl App {
             if let Some(p) = &mut self.painel {
                 p.canto(self.dados.canto.clone());
             }
+
             if self.sit.painel {
                 return self.andou();
             }
@@ -1193,6 +1290,7 @@ impl App {
             util::anotar(&format!("painel lateral: {e}"));
         }
         self.afundar();
+        self.conferir_palco();
         rastro::pausar(self.cheia);
         avisos::descansar(self.cheia);
         self.arrumar_tecla();
@@ -1320,6 +1418,9 @@ impl App {
         let Some(t) = &mut self.tempo else { return Ok(()) };
         (t.ms, t.lido) = ((t.total as f32 * parte) as u64, Instant::now()); // já mostra, sem esperar o tocador
         midia::pedir(midia::Pedido::IrPara(t.ms));
+        if let Some(p) = &mut self.palco {
+            p.tempo(self.tempo)?;
+        }
         self.atualizar(true)?;
         self.cantar()
     }
@@ -1483,13 +1584,7 @@ impl App {
             Acao::Anterior => midia::pedir(midia::Pedido::Anterior),
             Acao::Proxima => midia::pedir(midia::Pedido::Proxima),
             Acao::TocarPausar => midia::pedir(midia::Pedido::TocarPausar),
-            Acao::Capa => {
-                let sim = !self.cfg.musica_toma_conta;
-                util::mudar_json(|v| v["MusicaTomaConta"] = sim.into());
-                if sim && self.dados.cor_da_capa.is_none() {
-                    return self.dizer("Esta capa não tem uma cor forte: vale a partir da próxima".into());
-                }
-            }
+            Acao::Capa => self.alternar_palco()?,
             Acao::Mixer => util::pedir(Comando::Mixer),
             Acao::Painel => util::pedir(Comando::Rapido),
             Acao::Responder => {
@@ -1873,6 +1968,8 @@ impl App {
         musica.extend(letras);
         musica.extend([
             Item::Linha,
+            Item::Opcao(M_PALCO, "Abrir a tela da música", self.sit.midia),
+            Item::Linha,
             Item::Chave(M_TOMAR, "Cor da música em tudo", self.cfg.musica_toma_conta),
             Item::Chave(M_PALAVRA, "Letra palavra por palavra", self.cfg.letra_por_palavra),
             Item::Chave(M_DISCO, "Capa da música girando", self.cfg.disco_girando),
@@ -1943,6 +2040,7 @@ impl App {
                 self.atualizar(false)?;
             }
             M_GAVETA => self.abrir_gaveta()?,
+            M_PALCO => self.alternar_palco()?,
             M_ESCURO => tema::alternar(&self.cfg),
             M_ALARMES => util::pedir(Comando::Alarmes),
             M_DISCO => {
@@ -2100,7 +2198,8 @@ impl App {
             Evento::Alarme(id) => self.alarme(id)?,
             Evento::Musica(m) => {
                 self.sit.midia = m.is_some();
-                if matches!(self.atual, Vista::Midia { .. }) || self.sit.painel || (m.is_some() && self.cfg.letra_da_musica == "Sempre") {
+                let mut trocou_a_capa = false;
+                if matches!(self.atual, Vista::Midia { .. }) || self.sit.painel || self.palco.is_some() || (m.is_some() && self.cfg.letra_da_musica == "Sempre") {
                     midia::pedir(midia::Pedido::Tempo); // outra música, ou pausou
                 } else if m.is_none() {
                     (self.sit.tempo, self.tempo) = (false, None);
@@ -2112,6 +2211,7 @@ impl App {
                         (None, None) => true,
                         _ => false,
                     };
+                    trocou_a_capa = !mesma;
                     if !mesma {
                         self.dados.capa = m.capa.as_ref().map(|c| Bitmap::new(c.w, c.h, c.pixels.clone()));
                         let (ambiente, cor) = m.capa.as_ref().map(|c| midia::ambiente(c)).unzip();
@@ -2129,6 +2229,21 @@ impl App {
                 }
                 self.tomar_conta()?;
                 self.musica_no_dock()?;
+                if !self.sit.midia {
+                    self.fechar_palco()?;
+                }
+                if let Some(p) = &mut self.palco {
+                    let outra = p.musica(&self.dados.titulo, &self.dados.artista, self.dados.tocando)?;
+                    if outra || trocou_a_capa {
+                        p.imagem(self.dados.capa.as_ref(), self.dados.ambiente.as_ref(), outra)?;
+                    }
+                    if outra {
+                        p.letra(&[])?;
+                    }
+                }
+                if let Some(i) = &mut self.inicio {
+                    i.musica(iniciar::Tocando::de(&self.dados, self.sit.midia), &mut self.guardados)?;
+                }
                 self.atualizar(true)?;
             }
             Evento::Volume(nivel, mudo) => {
@@ -2149,6 +2264,9 @@ impl App {
                 let ja_tinha = self.sit.tempo && self.tempo.is_some() && t.is_some();
                 self.sit.tempo = t.is_some();
                 self.tempo = t;
+                if let Some(p) = &mut self.palco {
+                    p.tempo(t)?;
+                }
                 self.procurar_letra();
                 self.atualizar(!ja_tinha && (self.atual.expandida() || self.sit.painel))?;
                 if ja_tinha {
@@ -2161,6 +2279,10 @@ impl App {
                     self.ajuste_da_letra = ajuste;
                     self.sit.letra = !linhas.is_empty();
                     self.letra.2 = linhas;
+                    if let Some(p) = &mut self.palco {
+                        p.letra(&self.letra.2)?;
+                        self.dados.canto = None;
+                    }
                     self.atualizar(self.sit.painel)?;
                     self.cantar()?;
                 }
@@ -2354,6 +2476,18 @@ impl App {
                     }
                 }
                 Qual::Tinta => {}
+                Qual::Palco => {
+                    let Some(p) = &mut self.palco else { return Ok(()) };
+                    match p.tratar(e)? {
+                        palco::Pediu::Nada => {}
+                        palco::Pediu::Fechar => self.fechar_palco()?,
+                        palco::Pediu::IrPara(ms) => {
+                            if let Some(t) = self.tempo.filter(|t| t.total > 0) {
+                                self.pular(ms as f32 / t.total as f32)?;
+                            }
+                        }
+                    }
+                }
                 Qual::Relogio => {
                     if let Some(r) = &mut self.relogio {
                         r.tratar(e)?;
@@ -2518,8 +2652,23 @@ impl App {
             Evento::Soltaram(arquivos, x) if self.zona_em(x) != Zona::Guardar => match self.zona_em(x) {
                 Zona::Converter => converter::receber(arquivos),
                 Zona::Celular => celular::mandar(arquivos),
+                Zona::Papel => {
+                    if !papel::receber(arquivos) {
+                        self.dizer("Solte uma imagem para virar papel de parede".into())?;
+                    }
+                }
                 _ => quem::receber(arquivos),
             },
+            Evento::Palco => self.alternar_palco()?,
+            Evento::CorDoVidro(cor, soltou) => {
+                if self.cfg.cor_do_vidro != cor {
+                    self.cfg.cor_do_vidro = cor.clone();
+                    self.vestir()?;
+                }
+                if soltou {
+                    util::mudar_json(|v| v["CorDoVidro"] = cor.into());
+                }
+            }
             Evento::Trava(num) => {
                 let qual = if num { VK_NUMLOCK } else { VK_CAPITAL };
                 self.dados.trava = (num, unsafe { GetKeyState(qual.0 as i32) } & 1 == 1);
@@ -2636,6 +2785,9 @@ impl App {
                     self.musica_no_dock()?; // a capa pode ter parado de girar
                     self.arrumar_resto();
                     self.contar_uso();
+                    if cores(&self.cfg, sistema()) != self.cores {
+                        self.vestir()?;
+                    }
                     self.tomar_conta()?;
                     self.cantar()?;
                     self.conferir_janela();
@@ -3008,6 +3160,7 @@ fn main() {
         || atualizar::ser(&argumentos)
         || espiar::ser(&argumentos)
         || fotos::ser(&argumentos)
+        || papel::ser(&argumentos)
     {
         return;
     }

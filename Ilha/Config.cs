@@ -45,6 +45,10 @@ public class Config
     public bool MostrarNotificacoes { get; set; } = true;  // os avisos dos programas também na ilha
     public bool AltTabProprio { get; set; } = true;        // o Alt+Tab com a cara do estilo, em vez do do Windows
     public string AltTabVisual { get; set; } = "Janelas";    // Janelas, Carrossel, Icones, Lista
+    public string CorDoVidro { get; set; } = "";            // cor da ilha, do dock, das barras e do Iniciar; vazio = a do estilo
+    public string ModoAtual { get; set; } = "";             // Normal, Jogo, Estudo ou Relaxar (modos.rs)
+    public Dictionary<string, CaraDoModo> Modos { get; set; } = new();
+    public bool DockIconesDeVidro { get; set; }              // ícones de uma cor só, em ladrilhos de vidro (nucleo::vidro)
     public bool MusicaTomaConta { get; set; }                // dock, barras e papel de parede na cor da capa (tinta.rs)
     public bool LetraPorPalavra { get; set; } = true;        // a letra acende conforme é cantada
     public string FotosPasta { get; set; } = "";             // pasta do widget de fotos; vazio = Imagens
@@ -213,12 +217,19 @@ public class Tema
     public string PapelEscuro { get; set; } = "";
 }
 
+/// <summary>O que um modo lembra: o papel de parede e a cor do vidro.</summary>
+public class CaraDoModo
+{
+    public string Papel { get; set; } = "";
+    public string CorDoVidro { get; set; } = "";
+}
+
 /// <summary>Um app fixado no dock.</summary>
 /// <summary>Um widget colocado no dock.</summary>
 public class WidgetDock
 {
     public string Tipo { get; set; } = "";          // id do catálogo (relogio, cpu, tocando...)
-    public string Tamanho { get; set; } = "M";      // P, M ou G
+    public string Tamanho { get; set; } = "M";      // P, M, G ou X (bloco grande, só solto na tela)
     public int X { get; set; }                      // onde fica solto, em pixels; 0 e 0 = ainda sem lugar
     public int Y { get; set; }
     public List<string> Outros { get; set; } = new();   // os que dividem o lugar com este; a roda do mouse troca

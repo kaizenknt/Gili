@@ -161,6 +161,7 @@ internal static class CatalogoDeWidgets
 
         new("cpu", "Sistema", "Processador", "Uso do processador.", () => new WidgetCpu(), "P"),
         new("ram", "Sistema", "Memória", "Uso da memória.", () => new WidgetRam(), "P"),
+        new("sistema", "Sistema", "Processador, memória e vídeo", "Os três juntos. Solto na tela e em Bloco grande, vira uma torre com os anéis.", () => new WidgetSistema()),
         new("internet", "Sistema", "Internet", "Mostra se está conectado, por Wi-Fi ou cabo. Clique abre as redes.", () => new WidgetInternet(), "P"),
         new("rede", "Sistema", "Velocidade da rede", "Velocidade de download e upload agora.", () => new WidgetRede()),
         new("bateria", "Sistema", "Bateria", "Carga da bateria (em notebooks).", () => new WidgetBateria(), "P"),

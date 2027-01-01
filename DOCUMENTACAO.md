@@ -352,6 +352,20 @@ Só se lê de quem é e quando chegou, nunca o texto. A cada 1,5 s uma pergunta 
 
 **Pilhas, aparência e fotos (v100):** em `DockWidgets`, `Outros` são os que dividem o lugar e `Visual` é a aparência (`nucleo::dock::VISUAIS`). Só o que está à mostra é lido, menos o tempo de tela e o pomodoro. Ícones de programas não entram em pilha. As fotos (`fotos.rs`) passam a cada 20 s, uma na memória por vez, de `FotosPasta` (vazio: Imagens) e de até três níveis de pastas dentro dela; as que estão só na nuvem são puladas.
 
+**Tela da música (v101):** `palco.rs`. Uma janela comum, não fixa no topo, do tamanho do monitor; a ilha e o dock ficam por cima. O fundo são duas cópias da capa em 48 pontos, esticadas e girando pelo compositor. Só existem os versos à mostra, e a letra acesa só no atual e no seguinte. Enquanto está aberta a capa é lida em 640 pixels (`midia::capa_grande`); fechada, volta para 144. Fecha sozinha se um jogo ou uma janela maximizada cobre o monitor.
+
+**Blocos grandes (v101):** `Tamanho` = `X` em `DockWidgets`, só para os de `nucleo::dock::tem_bloco` e só soltos; no dock viram `G`. O conteúdo é `nucleo::widgets::Bloco`, e o desenho, `ladrilho::bloco`. O medidor da placa de vídeo só nasce se o widget `sistema` existe.
+
+**Ícones de vidro (v101):** `nucleo::vidro::desenho` tira a cor da placa do ícone e deixa o resto numa cor só. Um dos dois fica na memória, nunca os dois. Chave: `DockIconesDeVidro`.
+
+**Cor do vidro (v101):** `CorDoVidro`. Entra pelo mesmo caminho da cor da música (`nucleo::cores::banho`), que tem preferência enquanto toca.
+
+**Modos (v101):** `modos.rs`. Ao sair de um modo, o papel de parede e a cor ficam guardados em `Modos`; ao voltar, são postos de novo. Não mexem em mais nada.
+
+**Papel de parede pela ilha (v101):** `papel.rs`, em outra cópia do programa (`--papel`). A imagem vai para `%AppData%\Ilha\papeis`, e as cópias que nenhum modo usa são apagadas.
+
+**Imagem nítida (v101):** `nucleo::nitidez`, algoritmo próprio, sem modelo de IA nem download. Limpa a sujeira do JPEG, aumenta seguindo o contorno, aperta as bordas e realça o detalhe, em todos os núcleos menos um. Não inventa o que a imagem não tem. Medido num PC de 2 núcleos, de 1600x900: Full HD em 0,8 s com 50 MB, 4K em 4 s com 164 MB, tudo no processo que fecha no fim.
+
 **Iniciar da Ilha:** em grade, com a busca em cima, atalhos e desligar embaixo. No automático abre em cima do botão Iniciar do dock, segue a barra do Windows ou, na Ilha total, sai da ilha. O lugar muda pelo botão direito no próprio menu ou na Central.
 
 **Tamanho do dock:** Mini, Pequeno, Normal ou Grande, no botão direito do dock ou na Central (`DockTamanho`).
