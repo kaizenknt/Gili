@@ -1,5 +1,6 @@
 //! As decisões da ilha: o que mostrar, em que tamanho e com que cores.
 //! Nada aqui fala com o Windows, então tudo tem teste.
+pub mod ajeitar;
 pub mod alarme;
 pub mod alternador;
 pub mod andamento;
@@ -41,6 +42,7 @@ pub mod nitidez;
 pub mod opcoes;
 pub mod organizar;
 pub mod painel;
+pub mod pc;
 pub mod qr;
 pub mod rastro;
 pub mod recentes;
@@ -48,6 +50,7 @@ pub mod rede;
 pub mod segredos;
 pub mod socorro;
 pub mod tarefas;
+pub mod taxas;
 pub mod texto;
 pub mod uso;
 pub mod vidro;

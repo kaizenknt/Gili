@@ -118,6 +118,12 @@ pub enum Evento {
     AbrirArquivos(String, [f32; 4], bool),
     /// Começar o foco, de tantos minutos; com zero, terminar o que está valendo.
     Foco(u64),
+    /// O que se mandou o PC fazer, escrevendo no Iniciar ou num painel.
+    Pc(nucleo::pc::Ordem),
+    /// A tela apagou ou o PC foi bloqueado; falso quando a pessoa volta.
+    Ausente(bool),
+    /// Uma janela passou a ficar por cima das outras: a ilha continua em cima dela.
+    PorCima,
     /// Ligar um timer, em minutos.
     Timer(u64),
     /// O selo de algum programa pode ter mudado.

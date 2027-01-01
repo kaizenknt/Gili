@@ -29,6 +29,7 @@ mod desinstalar;
 mod despertar;
 mod discos;
 mod dock;
+mod energia;
 mod espiar;
 mod evento;
 mod fotos;
@@ -80,6 +81,7 @@ mod solto;
 mod som;
 mod tarefas;
 mod tecla;
+mod telas;
 mod tema;
 mod temperatura;
 mod tinta;
@@ -105,6 +107,7 @@ use lancador::Lancador;
 use lateral::Lateral;
 use medidor::MedidorDoJogo;
 use mosaico::Mosaico;
+use nucleo::ajeitar::JEITOS;
 use nucleo::alarme::{self, Alarme};
 use nucleo::alternador::MODOS;
 use nucleo::avisos::Clique;
@@ -118,6 +121,7 @@ use nucleo::gaveta::{self, Gaveta};
 use nucleo::jogos::{e_jogo, Ajustes, Jogos};
 use nucleo::letra::{Linha, OPCOES as LETRAS};
 use nucleo::minimizados::{cargas, de_endereco};
+use nucleo::pc::Ordem;
 use nucleo::rede::Rede;
 use nucleo::texto;
 use quadro::Qual;
@@ -185,6 +189,10 @@ const CAPTAR: usize = 26;
 const USO: usize = 27;
 /// Procurar uma versão nova.
 const ATUALIZAR: usize = 28;
+/// O que está marcado em energia.rs.
+const ENERGIA: usize = 29;
+/// Um instante depois de sair do jogo: o que chegou enquanto isso.
+const RESUMO: usize = 30;
 
 const M_CANCELAR: usize = 1;
 const M_MIXER: usize = 2;
@@ -207,6 +215,8 @@ const M_DISCO: usize = 94;
 const M_FOCO_MUSICA: usize = 95;
 const M_TOMAR: usize = 98;
 const M_PALCO: usize = 6690;
+const M_ENERGIA: usize = 6691;
+const M_TELA: usize = 6692;
 const M_PALAVRA: usize = 99;
 const M_CODIGOS: usize = 96;
 const M_USO: usize = 97;
@@ -282,6 +292,10 @@ struct App {
     fim_timer: Option<Instant>,
     /// A contagem é de uma sessão de foco.
     foco: Option<Foco>,
+    /// Os avisos que chegaram durante um jogo ou vídeo em tela cheia.
+    no_jogo: Foco,
+    /// A tela está apagada ou o PC está bloqueado: ninguém vê nada.
+    ausente: bool,
     /// Um código que copiamos: não vai para a gaveta.
     segredo: String,
     /// Com o mouse na tela mas ainda na espera para abrir ou fechar.
@@ -425,6 +439,8 @@ impl App {
             medidor_do_jogo: None,
             fim_timer: None,
             foco: None,
+            no_jogo: Foco::default(),
+            ausente: false,
             segredo: String::new(),
             esperando: false,
             sobre: None,
@@ -458,6 +474,7 @@ impl App {
             rede: Rede::default(),
             enxugou: Instant::now(),
         };
+        a.gaveta.repor(copiar::ler_fixados());
         a.aplicar()?;
         a.conferir_janela();
         a.atualizar(true)?;
@@ -1014,6 +1031,7 @@ impl App {
             self.par.alarme(FORA, 100);
         }
         self.armar_alarme();
+        self.par.alarme(ENERGIA, 500);
         self.organizar_logo();
         self.par.alarme(MEMORIA, 30_000);
         self.par.alarme(AQUECER, 12_000);
@@ -1168,6 +1186,11 @@ impl App {
         }
         // A captura já aparece na ilha do nosso jeito
         let captura = ["ScreenSketch", "ScreenClipping", "SnippingTool"].iter().any(|c| quem.contains(c));
+        if self.cfg.mostrar_notificacoes && self.cheia && !captura && self.foco.is_none() && !avisos::em_uso(&quem) {
+            let nome = self.nome_do_aviso(&quem);
+            self.no_jogo.guardar(&nome);
+            return Ok(());
+        }
         let quieto = !matches!(unsafe { SHQueryUserNotificationState() }, Ok(QUNS_ACCEPTS_NOTIFICATIONS | QUNS_APP));
         if !self.cfg.mostrar_notificacoes || self.cheia || quieto || avisos::em_uso(&quem) || (captura && self.cfg.mostrar_capturas) {
             return Ok(());
@@ -1263,11 +1286,17 @@ impl App {
         let cobre = |monitor| j.is_some_and(|(a, maximizada)| cobre_tudo(a, monitor) && !maximizada);
         janelas::sair_da_frente(self.cfg.esconder_em_tela_cheia);
         let (na_ilha, na_barra) = (janelas::tela_cheia_em(m), janelas::tela_cheia_em(self.tela_barra.area));
-        self.sit.tela_cheia = self.cfg.esconder_em_tela_cheia && na_ilha;
-        let esconder_barra = self.cfg.esconder_em_tela_cheia && na_barra;
+        // Com a tela apagada nada precisa se mexer, nem ser lido
+        let (na_ilha, na_barra) = (na_ilha || self.ausente, na_barra || self.ausente);
+        let some = self.cfg.esconder_em_tela_cheia || self.ausente;
+        self.sit.tela_cheia = some && na_ilha;
+        let esconder_barra = some && na_barra;
         let cheia = janelas::telas().iter().any(|t| cobre(t.area));
         if std::mem::replace(&mut self.cheia, cheia) != cheia {
             self.par.alarme(ENXUGAR, 5000);
+            if !cheia && !self.no_jogo.perdidos.is_empty() {
+                self.par.alarme(RESUMO, 2000);
+            }
             uso::tela_cheia(cheia);
             socorro::CHEIA.store(cheia, std::sync::atomic::Ordering::Relaxed);
         }
@@ -1291,8 +1320,8 @@ impl App {
         }
         self.afundar();
         self.conferir_palco();
-        rastro::pausar(self.cheia);
-        avisos::descansar(self.cheia);
+        rastro::pausar(self.cheia || self.ausente);
+        avisos::descansar(self.cheia || self.ausente);
         self.arrumar_tecla();
         let frente = abertas::da_frente();
         self.janela_apareceu(frente); // algumas ainda não estavam prontas quando o Windows avisou
@@ -1466,6 +1495,66 @@ impl App {
         self.atualizar(false)
     }
 
+    /// Uma ordem para o PC.
+    fn ordenar(&mut self, o: Ordem) -> Result<()> {
+        let recado = match o {
+            Ordem::Acabar(f, q) => energia::acabar(f, q),
+            Ordem::Desistir if energia::desistir() => "O PC continua ligado".into(),
+            Ordem::Desistir => "Nada estava marcado".into(),
+            Ordem::Acordado(m) => energia::acordar(m),
+            Ordem::PodeDormir => {
+                energia::dormir();
+                "O PC já pode dormir".into()
+            }
+            Ordem::Volume(v) => {
+                som::por(v as f32 / 100.0);
+                return Ok(()); // a ilha mostra o volume novo
+            }
+            Ordem::Mudo => {
+                som::alternar_mudo();
+                return Ok(());
+            }
+            Ordem::Brilho(v) => {
+                rapido::por_brilho(v as f32 / 100.0);
+                format!("Brilho em {v}%")
+            }
+            Ordem::Escuro(sim) => {
+                if tema::escuro() != sim {
+                    tema::alternar(&self.cfg);
+                }
+                return Ok(());
+            }
+        };
+        self.par.alarme(ENERGIA, 50);
+        self.dizer_com(Some(nucleo::pc::glifo(o)), recado)
+    }
+    fn conferir_energia(&mut self) -> Result<()> {
+        match energia::passo() {
+            energia::Passo::Espera(None) => Ok(()),
+            energia::Passo::Espera(Some(ms)) => {
+                self.par.alarme(ENERGIA, ms);
+                Ok(())
+            }
+            energia::Passo::Contar(f, s) => {
+                self.par.alarme(ENERGIA, 1000);
+                self.dados.acaba = (f.nome(), s);
+                if self.despertando.is_none() {
+                    self.par.desligar(AVISO); // o de outro aviso tiraria este da tela
+                    self.sit.aviso = Some(Aviso::Acabando);
+                }
+                self.atualizar(true)
+            }
+            energia::Passo::Agora(f) => {
+                self.sit.aviso = None;
+                energia::executar(f);
+                self.atualizar(false)
+            }
+            energia::Passo::PodeDormir => {
+                self.par.alarme(ENERGIA, 50);
+                self.dizer_com(Some(nucleo::pc::glifo(Ordem::PodeDormir)), "O PC já pode dormir".into())
+            }
+        }
+    }
     fn iniciar_timer(&mut self, minutos: u64) -> Result<()> {
         self.largar_foco();
         self.fim_timer = Some(Instant::now() + Duration::from_secs(minutos * 60));
@@ -1505,6 +1594,7 @@ impl App {
     fn contar_o_foco(&mut self) -> Result<()> {
         let Some(f) = self.largar_foco() else { return Ok(()) };
         self.dados.recado = f.resumo();
+        self.dados.do_jogo = false;
         self.sit.aviso = Some(Aviso::Foco);
         self.par.alarme(AVISO, 8000);
         self.atualizar(true)
@@ -1630,7 +1720,11 @@ impl App {
                 return self.arrumar_gaveta();
             }
             Acao::TirarItem(i) => {
+                let fixo = self.gaveta.fixo(i);
                 self.gaveta.tirar(i);
+                if fixo {
+                    copiar::guardar_fixados(self.gaveta.fixados());
+                }
                 return self.arrumar_gaveta();
             }
             Acao::Qr(i) => match self.gaveta.item(i).and_then(|i| i.endereco()) {
@@ -1685,6 +1779,10 @@ impl App {
                 std::thread::spawn(move || programas::encerrar(&[pid]));
                 self.sit.aviso = None;
                 return self.atualizar(false);
+            }
+            Acao::NaoAcabar => {
+                self.sit.aviso = None;
+                return self.ordenar(Ordem::Desistir);
             }
             Acao::CopiarCodigo => {
                 self.segredo = std::mem::take(&mut self.dados.codigo.0);
@@ -1831,6 +1929,10 @@ impl App {
         }
     }
     fn dizer(&mut self, recado: String) -> Result<()> {
+        self.dizer_com(None, recado)
+    }
+    fn dizer_com(&mut self, icone: Option<char>, recado: String) -> Result<()> {
+        self.dados.recado_icone = icone;
         self.dados.recado = recado;
         self.sit.aviso = Some(Aviso::Organizou);
         self.par.alarme(AVISO, 4000);
@@ -1918,6 +2020,7 @@ impl App {
             return Ok(());
         }
         self.sit.gaveta = Some(self.gaveta.quantos());
+        self.dados.gaveta_fixos = (0..self.gaveta.quantos()).filter(|i| self.gaveta.fixo(*i)).count() as u8;
         (self.dados.gaveta, self.dados.gaveta_sobra) = (self.gaveta.a_mostra().to_vec(), self.gaveta.sobra());
         self.atualizar(true)
     }
@@ -1942,7 +2045,42 @@ impl App {
         self.dados.baixado = None;
         self.atualizar(false)
     }
+    /// O botão direito num item copiado.
+    fn menu_do_item(&mut self, i: u8) -> Result<()> {
+        const JEITO: usize = 10;
+        let Some(item) = self.gaveta.item(i).cloned() else { return Ok(()) };
+        let mut itens = vec![Item::Chave(1, "Fixar em cima", self.gaveta.fixo(i))];
+        if let gaveta::Item::Texto(_) = &item {
+            let jeitos = JEITOS.iter().enumerate().map(|(n, j)| Item::Opcao(JEITO + n, j.0, true));
+            itens.push(Item::Grupo("Colar de outro jeito", jeitos.collect()));
+        }
+        itens.extend([Item::Linha, Item::Opcao(2, "Tirar da lista", true)]);
+        let qual = menu(self.par.toque, mouse(), &itens, self.cores.claro);
+        self.soltou = false; // o clique no menu não é um clique fora da gaveta
+        match (qual, item) {
+            (1, _) => {
+                if !self.gaveta.alternar_fixo(i) {
+                    return Ok(());
+                }
+                copiar::guardar_fixados(self.gaveta.fixados());
+                self.arrumar_gaveta()
+            }
+            (2, _) => self.agir(Acao::TirarItem(i)),
+            (n, gaveta::Item::Texto(t)) if (JEITO..JEITO + JEITOS.len()).contains(&n) => {
+                self.fechar_gaveta()?;
+                copiar::colar(self.par.toque, &gaveta::Item::Texto(JEITOS[n - JEITO].1(&t)));
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
     fn menu(&mut self) -> Result<()> {
+        if self.sit.gaveta.is_some() {
+            let (x, y) = self.par.mouse();
+            if let Some(Acao::Item(i) | Acao::Qr(i) | Acao::TirarItem(i)) = self.botao_em(x, y) {
+                return self.menu_do_item(i);
+            }
+        }
         let tempos = [
             (1, "1 minuto"),
             (5, "5 minutos"),
@@ -1958,6 +2096,7 @@ impl App {
         if self.fim_timer.is_some() {
             timer.push(Item::Opcao(M_CANCELAR, if self.foco.is_some() { "Encerrar o foco" } else { "Cancelar timer" }, true));
         }
+        timer.extend([Item::Linha, Item::Opcao(M_ENERGIA, "Desligar depois ou não dormir...", true)]);
         let modo = nucleo::alternador::modo(&self.cfg.alt_tab_visual);
         let visuais = MODOS.iter().enumerate().map(|(i, m)| Item::Texto(M_VISUAL + i, m.1.into(), m.2 == modo));
         let letras = LETRAS
@@ -1982,6 +2121,8 @@ impl App {
             arrumacoes::itens(),
             Item::Opcao(M_ORGANIZAR, "Organizar área de trabalho", true),
             Item::Opcao(M_DESARRUMAR, "Desfazer a organização", organizar::da_para_desfazer()),
+            Item::Linha,
+            Item::Opcao(M_TELA, "Hertz e monitores...", true),
         ]);
         let mut ajustes = vec![
             Item::Chave(M_NOTIFICACOES, "Notificações na ilha", self.cfg.mostrar_notificacoes),
@@ -2066,6 +2207,8 @@ impl App {
                 let sim = !self.cfg.alt_tab_proprio;
                 util::mudar_json(|v| v["AltTabProprio"] = sim.into());
             }
+            M_ENERGIA => util::pedir(Comando::Energia),
+            M_TELA => util::pedir(Comando::Telas),
             M_MIXER => util::pedir(Comando::Mixer),
             M_OTIMIZAR => util::pedir(Comando::Otimizar),
             M_JOGOS => util::pedir(Comando::Jogos),
@@ -2396,6 +2539,14 @@ impl App {
             Evento::Atalho(janelas::TECLA_COR) => self.recortar(Oque::Cor),
             Evento::Atalho(janelas::TECLA_MICROFONE) => self.silenciar()?,
             Evento::Foco(minutos) => self.alternar_foco(minutos)?,
+            Evento::Pc(o) => self.ordenar(o)?,
+            Evento::PorCima => self.par.levantar(),
+            Evento::Ausente(sim) => {
+                if std::mem::replace(&mut self.ausente, sim) != sim {
+                    self.conferir_janela();
+                    self.atualizar(false)?;
+                }
+            }
             Evento::Atalho(id) => match janelas::TECLAS_DO_MOSAICO.iter().find(|t| t.0 == id) {
                 Some(t) => {
                     if let Some(m) = &mut self.mosaico {
@@ -2564,6 +2715,9 @@ impl App {
                 }
             }
             Evento::Frente(h) => {
+                if self.ausente && janelas::alguem_mexendo() {
+                    self.ausente = false; // o aviso de que a tela acendeu se perdeu
+                }
                 avisos::olhou(h);
                 self.revisoes = 0;
                 self.par.alarme(REVER, 1500);
@@ -2931,6 +3085,13 @@ impl App {
                 Ok(())
             }
             LETRA => self.cantar(),
+            ENERGIA => self.conferir_energia(),
+            RESUMO if self.cheia || self.ausente => Ok(()), // voltou para o jogo: fica para depois
+            RESUMO => {
+                self.dados.recado = std::mem::take(&mut self.no_jogo).resumo();
+                self.dados.do_jogo = true;
+                self.avisar(Aviso::Foco, 8000)
+            }
             DESPERTAR => self.despertar(),
             CALAR => {
                 despertar::parar(); // o aviso continua na tela até a pessoa voltar

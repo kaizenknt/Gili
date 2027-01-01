@@ -613,8 +613,13 @@ impl Menu {
         p.fill(rect(0.0, h - RODAPE - 60.0, w, RODAPE + 60.0), v.raio, v.lateral);
         p.unclip();
         p.stroke(rect(0.0, 0.0, w, h), v.raio, 1.0, v.borda);
+        // Na grade os nomes compridos não cabem: em cima se lê inteiro o que o Enter ou o clique vai abrir
+        let deste = match self.sobre {
+            Some(Alvo::App(i)) => self.lista.get(i),
+            _ => self.lista.get(self.marcado.unwrap_or(0)),
+        };
         let titulo = match (self.busca.trim().is_empty(), self.todos) {
-            (false, _) => "Resultados",
+            (false, _) => deste.map_or("Resultados", |a| a.nome.as_str()),
             (_, true) => "Todos os programas",
             _ => "Fixados",
         };
@@ -623,7 +628,7 @@ impl Menu {
             ..self.letra(600, Align::Left, v.texto)
         };
         if !self.cores {
-            p.text(titulo, rect(30.0, 74.0, 300.0, 30.0), forte(14.0));
+            p.text(titulo, rect(30.0, 74.0, self.tamanho.0 - 190.0, 30.0), forte(14.0));
         }
         if self.lado > 0.0 {
             let (capa, embaixo) = {

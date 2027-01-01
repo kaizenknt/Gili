@@ -40,6 +40,12 @@ pub struct Dados {
     /// As linhas da gaveta e se há mais para cima e para baixo.
     pub gaveta: Vec<Item>,
     pub gaveta_sobra: (bool, bool),
+    /// Quantos dos que aparecem, a partir de cima, estão fixados.
+    pub gaveta_fixos: u8,
+    /// O que vai acontecer com o PC, e em quantos segundos.
+    pub acaba: (&'static str, u64),
+    /// Os avisos esperaram um jogo, e não o foco.
+    pub do_jogo: bool,
     pub hora: String,
     pub data: String,
     pub bateria: Option<(i32, bool)>,
@@ -57,6 +63,8 @@ pub struct Dados {
     pub aviso: Notificacao,
     /// O que o aviso da área de trabalho diz.
     pub recado: String,
+    /// O desenho dele. Nenhum: uma pasta.
+    pub recado_icone: Option<char>,
     /// O alarme que está tocando.
     pub alarme: String,
     /// O código de uso único que acabou de chegar, e de quem.
@@ -291,6 +299,11 @@ pub fn pintar(p: &mut Painter, v: Vista, d: &Dados, c: &Cores, sobre: Sobre) {
                 if aqui {
                     p.icon('\u{E8BB}', rect(r.right() - 34.0, r.y + 6.0, 28.0, 28.0), 10.0, c.sutil);
                 }
+                let fixo = (i as u8) < d.gaveta_fixos && !aqui;
+                let largura = largura - if fixo { 18.0 } else { 0.0 };
+                if fixo {
+                    p.icon('\u{E718}', rect(r.right() - 26.0, r.y + 12.0, 16.0, 16.0), 12.0, c.destaque);
+                }
                 p.text(&item.titulo(), rect(r.x + 40.0, r.y, largura, r.h), t(13.0, 400, c.texto));
             }
             // Um tracinho avisa que dá para rolar
@@ -404,6 +417,11 @@ pub fn pintar(p: &mut Painter, v: Vista, d: &Dados, c: &Cores, sobre: Sobre) {
             let size = (14.0 * r.w / p.measure(&d.alarme, 14.0, 600).max(1.0)).clamp(11.5, 14.0);
             p.text(&d.alarme, r, t(size, 600, c.texto));
         }
+        Vista::Aviso(Aviso::Acabando) => {
+            p.icon('\u{E7E8}', rect(18.0, h / 2.0 - 9.0, 18.0, 18.0), 17.0, LARANJA);
+            let texto = format!("{} em {} s", d.acaba.0, d.acaba.1);
+            p.text(&texto, rect(48.0, 0.0, w - 48.0 - 108.0, h), t(14.0, 600, c.texto));
+        }
         Vista::Aviso(Aviso::Travou) => {
             p.icon('\u{E7BA}', rect(18.0, h / 2.0 - 10.0, 20.0, 20.0), 19.0, LARANJA);
             let largura = w - 52.0 - 178.0;
@@ -449,16 +467,25 @@ pub fn pintar(p: &mut Painter, v: Vista, d: &Dados, c: &Cores, sobre: Sobre) {
             p.text(&a.texto, rect(x, 32.0, fim - x, 34.0), duas);
         }
         Vista::Aviso(Aviso::Foco) => {
-            p.icon('\u{E708}', rect(18.0, h / 2.0 - 9.0, 18.0, 18.0), 17.0, c.destaque);
-            p.text("Foco terminado", rect(48.0, 11.0, w - 66.0, 21.0), t(14.0, 600, c.texto));
+            p.icon(
+                if d.do_jogo { '\u{E7FC}' } else { '\u{E708}' },
+                rect(18.0, h / 2.0 - 9.0, 18.0, 18.0),
+                17.0,
+                c.destaque,
+            );
+            p.text(
+                if d.do_jogo { "Enquanto isso, chegou" } else { "Foco terminado" },
+                rect(48.0, 11.0, w - 66.0, 21.0),
+                t(14.0, 600, c.texto),
+            );
             p.text(&d.recado, rect(48.0, 32.0, w - 66.0, 19.0), t(12.5, 400, c.sutil));
         }
         Vista::Aviso(Aviso::Organizou) => {
-            p.icon('\u{E8B7}', rect(16.0, h / 2.0 - 8.0, 16.0, 16.0), 16.0, c.destaque);
+            p.icon(d.recado_icone.unwrap_or('\u{E8B7}'), rect(16.0, h / 2.0 - 8.0, 16.0, 16.0), 16.0, c.destaque);
             p.text(&d.recado, rect(42.0, 0.0, w - 58.0, h), t(14.0, 400, c.texto));
         }
     }
-    if v.expandida() || matches!(v, Vista::Aviso(Aviso::Mensagem | Aviso::Alarme | Aviso::Codigo | Aviso::Travou)) {
+    if v.expandida() || matches!(v, Vista::Aviso(Aviso::Mensagem | Aviso::Alarme | Aviso::Codigo | Aviso::Travou | Aviso::Acabando)) {
         for (r, acao) in botoes(v) {
             botao(p, r, acao, d, c, sobre.filter(|s| s.0 == acao).map(|s| s.1));
         }
@@ -560,6 +587,10 @@ fn botao(p: &Painter, r: Rect, acao: Acao, d: &Dados, c: &Cores, mouse: Option<b
             p.fill(r, r.h / 2.0, if mouse.is_some() { cor.mix(c.texto, 0.18) } else { cor });
             let (texto, cor) = if fechar { ("Fechar", Color::WHITE) } else { ("Esperar", c.texto) };
             return p.text(texto, r, em(Align::Center, t(12.5, 600, cor)));
+        }
+        Acao::NaoAcabar => {
+            p.fill(r, r.h / 2.0, if mouse.is_some() { LARANJA.mix(c.texto, 0.18) } else { LARANJA });
+            return p.text("Cancelar", r, em(Align::Center, t(12.5, 600, Color::BLACK)));
         }
         Acao::PararAlarme | Acao::AdiarAlarme => {
             let parar = acao == Acao::PararAlarme;

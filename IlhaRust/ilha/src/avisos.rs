@@ -367,23 +367,23 @@ unsafe fn vigiar() -> Result<()> {
     }
     Ok(())
 }
-/// O aviso mais novo que ainda não foi para a ilha.
+/// O aviso mais novo que ainda não foi para a ilha. Em jogo, todos: eles só são contados.
 unsafe fn contar(banco: &Banco, mostrado: &mut i64) {
     if !MOSTRAR.load(SeqCst) {
         *mostrado = agora();
         return;
     }
-    let mut novo = None;
+    let mut novos = vec![];
     banco.ler(
-        c"SELECT h.PrimaryId, n.ArrivalTime, CAST(n.Payload AS TEXT), n.Tag FROM Notification n JOIN NotificationHandler h ON n.HandlerId = h.RecordId WHERE n.Type = 'toast' ORDER BY n.ArrivalTime DESC LIMIT 1",
+        c"SELECT h.PrimaryId, n.ArrivalTime, CAST(n.Payload AS TEXT), n.Tag FROM Notification n JOIN NotificationHandler h ON n.HandlerId = h.RecordId WHERE n.Type = 'toast' ORDER BY n.ArrivalTime DESC LIMIT 20",
         |b, p| {
             let quando = (b.numero)(p, 1);
-            if quando > *mostrado {
-                novo = Some((quando, b.escrito(p, 0), b.escrito(p, 2), b.escrito(p, 3)));
+            if quando > *mostrado && (novos.is_empty() || EM_JOGO.load(SeqCst)) {
+                novos.push((quando, b.escrito(p, 0), b.escrito(p, 2), b.escrito(p, 3)));
             }
         },
     );
-    if let Some((quando, quem, xml, nome)) = novo {
+    for (quando, quem, xml, nome) in novos.into_iter().rev() {
         *mostrado = quando;
         if let Some((titulo, texto)) = nucleo::avisos::textos(&xml) {
             let resposta = nucleo::avisos::resposta(&xml).filter(|_| crate::responder::aceita(&quem));

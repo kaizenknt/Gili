@@ -61,18 +61,28 @@ pub fn brilho() -> Sender<(usize, f32)> {
                 }
             }
         }
-        for (_, t, _) in telas {
-            match t {
-                Tela::Monitor(h, ..) => {
-                    let _ = DestroyPhysicalMonitor(h);
-                }
-                Tela::Notebook(h) => {
-                    let _ = CloseHandle(h);
-                }
-            }
-        }
+        telas.into_iter().for_each(|t| soltar(t.1));
     });
     envia
+}
+/// Todos no mesmo brilho, de uma vez só.
+pub fn por_brilho(v: f32) {
+    thread::spawn(move || unsafe {
+        for (_, t, _) in achar() {
+            mudar(&t, v);
+            soltar(t);
+        }
+    });
+}
+unsafe fn soltar(t: Tela) {
+    match t {
+        Tela::Monitor(h, ..) => {
+            let _ = DestroyPhysicalMonitor(h);
+        }
+        Tela::Notebook(h) => {
+            let _ = CloseHandle(h);
+        }
+    }
 }
 unsafe fn achar() -> Vec<(String, Tela, f32)> {
     let todas = telas();

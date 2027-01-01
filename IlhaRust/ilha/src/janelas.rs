@@ -11,6 +11,10 @@ use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::DataExchange::{AddClipboardFormatListener, RemoveClipboardFormatListener};
 use windows::Win32::System::LibraryLoader::*;
+use windows::Win32::System::Power::{RegisterPowerSettingNotification, POWERBROADCAST_SETTING};
+use windows::Win32::System::RemoteDesktop::*;
+use windows::Win32::System::SystemInformation::GetTickCount;
+use windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE;
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
@@ -40,6 +44,16 @@ pub const TECLAS_DO_MOSAICO: [(usize, u16, Tecla); 6] = [
 ];
 
 thread_local!(static DENTRO: Cell<bool> = const { Cell::new(false) });
+/// O PC está bloqueado, e a tela está apagada.
+static TRANCADO: AtomicBool = AtomicBool::new(false);
+static APAGADA: AtomicBool = AtomicBool::new(false);
+fn ausente(qual: &AtomicBool, sim: bool) {
+    qual.store(sim, SeqCst);
+    if !sim && std::ptr::eq(qual, &TRANCADO) {
+        APAGADA.store(false, SeqCst); // quem desbloqueou está vendo a tela
+    }
+    enviar(Evento::Ausente(TRANCADO.load(SeqCst) || APAGADA.load(SeqCst)));
+}
 
 /// "Cheguei" e "estou saindo" do Ilha.exe. Os nomes são os de IlhaNativa.cs.
 fn mensagens() -> (u32, u32) {
@@ -88,6 +102,20 @@ unsafe extern "system" fn janela(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
             return DefWindowProcW(h, m, w, l);
         }
         WM_DISPLAYCHANGE | WM_DPICHANGED => enviar(Evento::Tela),
+        WM_WTSSESSION_CHANGE => match w.0 as u32 {
+            WTS_SESSION_LOCK => ausente(&TRANCADO, true),
+            WTS_SESSION_UNLOCK | WTS_SESSION_LOGON => ausente(&TRANCADO, false),
+            _ => {}
+        },
+        WM_POWERBROADCAST => {
+            if w.0 as u32 == PBT_POWERSETTINGCHANGE && l.0 != 0 {
+                let s = &*(l.0 as *const POWERBROADCAST_SETTING);
+                if s.PowerSetting == GUID_CONSOLE_DISPLAY_STATE {
+                    ausente(&APAGADA, s.Data[0] == 0); // 1 é acesa e 2 é com menos brilho
+                }
+            }
+            return LRESULT(1);
+        }
         _ if m == crate::dock::mensagem_do_shell() => {
             const CHAMOU: u32 = HSHELL_REDRAW | HSHELL_HIGHBIT;
             let s = match w.0 as u32 {
@@ -148,6 +176,8 @@ impl Par {
                 let _ = RegisterHotKey(Some(toque), id as i32, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, tecla.0 as u32);
             }
             let _ = RegisterShellHookWindow(toque);
+            let _ = WTSRegisterSessionNotification(toque, NOTIFY_FOR_THIS_SESSION);
+            let _ = RegisterPowerSettingNotification(HANDLE(toque.0), &GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
             crate::soltar::aceitar(toque, crate::soltar::Destino::Ilha);
             Ok(Par { vista, toque })
         }
@@ -158,6 +188,7 @@ impl Par {
         unsafe {
             let _ = RemoveClipboardFormatListener(self.toque);
             let _ = DeregisterShellHookWindow(self.toque);
+            let _ = WTSUnRegisterSessionNotification(self.toque);
             let _ = DestroyWindow(self.vista);
             let _ = DestroyWindow(self.toque);
         }
@@ -538,6 +569,15 @@ pub fn tecla_windows() {
         keybd_event(VK_LWIN.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
         keybd_event(VK_LWIN.0 as u8, 0, KEYEVENTF_KEYUP, 0);
     }
+}
+/// Há alguém no PC: mexeu no mouse ou no teclado agora há pouco, e ele não está bloqueado.
+pub fn alguem_mexendo() -> bool {
+    let mut u = LASTINPUTINFO {
+        cbSize: size_of::<LASTINPUTINFO>() as u32,
+        dwTime: 0,
+    };
+    let leu = unsafe { GetLastInputInfo(&mut u) }.as_bool();
+    leu && !TRANCADO.load(SeqCst) && unsafe { GetTickCount() }.wrapping_sub(u.dwTime) < 2000
 }
 pub fn mouse() -> (i32, i32) {
     let mut p = POINT::default();

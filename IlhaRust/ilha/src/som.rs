@@ -18,6 +18,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 enum Pedido {
     Passo(f32),
+    /// Direto neste nível, de 0 a 1.
+    Nivel(f32),
     Mudo,
     Informar,
     Reconectar,
@@ -36,6 +38,9 @@ fn pedir(p: Pedido) {
 /// Muda o volume, de 0 a 1.
 pub fn mudar(passo: f32) {
     pedir(Pedido::Passo(passo));
+}
+pub fn por(nivel: f32) {
+    pedir(Pedido::Nivel(nivel));
 }
 pub fn alternar_mudo() {
     pedir(Pedido::Mudo);
@@ -135,6 +140,10 @@ pub fn iniciar() {
                         }
                         let novo = ((v.GetMasterVolumeLevelScalar()? + passo) * 50.0).round() / 50.0;
                         v.SetMasterVolumeLevelScalar(novo.clamp(0.0, 1.0), std::ptr::null())?;
+                    }
+                    Pedido::Nivel(n) => {
+                        v.SetMute(false, std::ptr::null())?;
+                        v.SetMasterVolumeLevelScalar(n.clamp(0.0, 1.0), std::ptr::null())?;
                     }
                     Pedido::Reconectar | Pedido::Informar => {}
                 }

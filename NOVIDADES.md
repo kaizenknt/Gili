@@ -3,6 +3,14 @@
 O que estiver na primeira lista aparece na Central quando a versão sai.
 
 ## Agora
+- No Iniciar, mande no PC escrevendo: desligar em 30 min, desligar às 23:30, não dormir 2h, volume 40, brilho 60, modo escuro. No último minuto a ilha conta os segundos, com o botão Cancelar.
+- Copiados: botão direito num item para fixar em cima ou colar de outro jeito (MAIÚSCULAS, numa linha só, sem linhas repetidas...). Os fixados continuam depois de reiniciar.
+- Sempre no topo: botão direito num app aberto, no dock ou na barra, e a janela fica por cima das outras.
+- Hertz e monitores: troque a taxa da tela e escolha duplicar ou estender. Sem resposta, a taxa volta sozinha. Botão direito na ilha, em Janelas.
+- Saiu do jogo? A ilha conta quem mandou aviso enquanto você jogava.
+- Com a tela apagada ou o PC bloqueado, a ilha não gasta nada. E usa um pouco menos de memória.
+
+## Versão 102
 - Imagem nítida muito melhor: agora é uma IA leve que roda no seu PC, sem internet. Uma rede para desenho e outra para foto. Solte uma imagem na ilha, em Fundo, e ligue Imagem nítida.
 
 ## Versão 101

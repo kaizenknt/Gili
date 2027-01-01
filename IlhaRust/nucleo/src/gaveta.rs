@@ -41,12 +41,16 @@ impl Item {
 /// Quantos aparecem de uma vez.
 pub const NA_TELA: usize = 6;
 const LIMITE: usize = 30;
+/// Quantos dá para fixar.
+const MAIS_FIXOS: usize = 20;
 /// Texto maior que isto não vale guardar: ocuparia memória à toa.
 const MAIOR_TEXTO: usize = 100_000;
 
 #[derive(Default)]
 pub struct Gaveta {
     itens: Vec<Item>,
+    /// Os primeiros tantos são os fixados: ficam em cima e não saem com o tempo nem com "Limpar".
+    fixos: usize,
     /// Quantos já passaram para cima ao rolar.
     rolagem: usize,
 }
@@ -58,9 +62,37 @@ impl Gaveta {
                 return;
             }
         }
+        if self.itens[..self.fixos].contains(&i) {
+            return;
+        }
         self.itens.retain(|o| *o != i);
-        self.itens.insert(0, i);
-        self.itens.truncate(LIMITE);
+        self.itens.insert(self.fixos, i);
+        self.itens.truncate(self.fixos + LIMITE);
+    }
+    pub fn fixo(&self, na_tela: u8) -> bool {
+        self.rolagem + (na_tela as usize) < self.fixos
+    }
+    /// Fixa ou solta. Devolve se deu.
+    pub fn alternar_fixo(&mut self, na_tela: u8) -> bool {
+        let i = self.rolagem + na_tela as usize;
+        let solta = i < self.fixos;
+        if i >= self.itens.len() || !solta && self.fixos >= MAIS_FIXOS {
+            return false;
+        }
+        let item = self.itens.remove(i);
+        self.fixos -= solta as usize;
+        self.itens.insert(self.fixos, item);
+        self.fixos += !solta as usize;
+        true
+    }
+    pub fn fixados(&self) -> &[Item] {
+        &self.itens[..self.fixos]
+    }
+    /// Os que estavam fixados da última vez, antes de qualquer outro.
+    pub fn repor(&mut self, fixados: Vec<Item>) {
+        self.fixos = fixados.len().min(MAIS_FIXOS);
+        self.itens = fixados;
+        self.itens.truncate(MAIS_FIXOS);
     }
     pub fn a_mostra(&self) -> &[Item] {
         let fim = (self.rolagem + NA_TELA).min(self.itens.len());
@@ -83,11 +115,13 @@ impl Gaveta {
         let i = self.rolagem + na_tela as usize;
         if i < self.itens.len() {
             self.itens.remove(i);
+            self.fixos -= (i < self.fixos) as usize;
         }
         self.rolar(0);
     }
     pub fn limpar(&mut self) {
-        *self = Gaveta::default();
+        self.itens.truncate(self.fixos);
+        self.rolagem = 0;
     }
     pub fn rolar(&mut self, linhas: i32) {
         let ultimo = self.itens.len().saturating_sub(NA_TELA) as i32;
@@ -114,6 +148,26 @@ mod testes {
         assert_eq!(g.a_mostra(), [t("a"), t("b")]);
         g.guardar(t(&"x".repeat(MAIOR_TEXTO + 1)));
         assert_eq!(g.quantos(), 2);
+    }
+    #[test]
+    fn fixados_ficam() {
+        let mut g = Gaveta::default();
+        for s in ["a", "b", "c"] {
+            g.guardar(t(s));
+        }
+        assert!(g.alternar_fixo(2) && g.fixo(0) && !g.fixo(1));
+        assert_eq!(g.a_mostra(), [t("a"), t("c"), t("b")]);
+        g.guardar(t("d"));
+        g.guardar(t("a"));
+        assert_eq!(g.a_mostra(), [t("a"), t("d"), t("c"), t("b")], "o novo entra embaixo dos fixados");
+        g.limpar();
+        assert_eq!((g.a_mostra(), g.fixados().len()), (&[t("a")][..], 1));
+        (0..40).for_each(|i| g.guardar(t(&format!("n{i}"))));
+        assert_eq!(g.itens.len(), LIMITE + 1);
+        assert!(g.alternar_fixo(0) && g.fixados().is_empty());
+        g.repor(vec![t("x"), t("y")]);
+        g.tirar(0);
+        assert_eq!((g.a_mostra(), g.fixados().len()), (&[t("y")][..], 1));
     }
     #[test]
     fn rolar_e_tirar() {

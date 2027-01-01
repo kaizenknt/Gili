@@ -32,7 +32,8 @@ pub struct Gfx {
 pub(crate) type Upload = RefCell<Option<(u64, ID2D1Bitmap1)>>;
 
 /// How much Direct2D may keep of images and glyphs already drawn before letting go of the oldest.
-const KEEP: u64 = 3 * 1024 * 1024;
+/// Measured: 1 MB holds about 1 MB less at rest than 3, for the same processor time.
+const KEEP: u64 = 1024 * 1024;
 
 /// Painting happens on the processor: a page is a few milliseconds of work, once, and every
 /// movement after that belongs to the system compositor. A device on the graphics card paints no

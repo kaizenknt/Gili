@@ -20,6 +20,8 @@ use windows::Win32::UI::Shell::*;
 // Números no menu do programa
 const ARQUIVO: usize = 300;
 const TAREFA: usize = 330;
+/// Deixar a janela por cima das outras.
+const TOPO: usize = 360;
 const QUANTOS: u32 = 7;
 /// Mais que isto o menu não espera.
 const ESPERA: Duration = Duration::from_millis(350);
@@ -33,6 +35,8 @@ struct Um {
 pub struct Extras {
     arquivos: Vec<Um>,
     tarefas: Vec<Um>,
+    /// A janela de que se fala, ou 0.
+    janela: isize,
 }
 impl Extras {
     /// `janela`: uma do programa, ou 0.
@@ -44,7 +48,10 @@ impl Extras {
             let _ = envia.send(unsafe { ler(&caminho, janela) });
             unsafe { CoUninitialize() };
         });
-        recebe.recv_timeout(ESPERA).unwrap_or_default()
+        Extras {
+            janela,
+            ..recebe.recv_timeout(ESPERA).unwrap_or_default()
+        }
     }
     /// Em cima do resto do menu.
     pub fn por(&self, itens: &mut Vec<Item>) {
@@ -59,8 +66,15 @@ impl Extras {
         grupo("Recentes", ARQUIVO, &self.arquivos);
         grupo("Tarefas", TAREFA, &self.tarefas);
         itens.splice(0..0, novos);
+        if self.janela != 0 {
+            // "Fechar" continua sendo o último
+            itens.insert(itens.len() - 1, Item::Chave(TOPO, "Sempre no topo", crate::abertas::no_topo(self.janela)));
+        }
     }
     pub fn escolher(&self, id: usize) {
+        if id == TOPO {
+            return crate::abertas::alternar_topo(self.janela);
+        }
         let um = match id {
             ARQUIVO..TAREFA => self.arquivos.get(id - ARQUIVO),
             _ => id.checked_sub(TAREFA).and_then(|i| self.tarefas.get(i)),

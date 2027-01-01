@@ -5,6 +5,7 @@ use std::thread;
 use std::time::Duration;
 use windows::core::*;
 use windows::Win32::Foundation::*;
+use windows::Win32::Security::Cryptography::*;
 use windows::Win32::System::Com::IDataObject;
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::Memory::*;
@@ -80,6 +81,60 @@ pub fn ler(dona: HWND) -> Vec<Item> {
         let texto = String::from_utf16_lossy(&t[..fim]);
         let _ = GlobalUnlock(g);
         vec![Item::Texto(texto)]
+    }
+}
+
+/// Os fixados ficam num arquivo que só esta conta do Windows consegue abrir.
+pub fn guardar_fixados(l: &[Item]) {
+    let arquivo = crate::util::pasta().join("fixados.bin");
+    if l.is_empty() {
+        let _ = std::fs::remove_file(arquivo);
+        return;
+    }
+    let lista: Vec<_> = l
+        .iter()
+        .map(|i| match i {
+            Item::Texto(t) => serde_json::json!({ "T": t }),
+            Item::Arquivo(a) => serde_json::json!({ "A": a }),
+        })
+        .collect();
+    let claro = serde_json::Value::from(lista).to_string().into_bytes();
+    let r = cifrar(&claro, true).and_then(|b| std::fs::write(arquivo, b).map_err(|e| Error::new(E_FAIL, e.to_string())));
+    if let Err(e) = r {
+        anotar(&format!("não gravei os copiados fixados: {e}"));
+    }
+}
+pub fn ler_fixados() -> Vec<Item> {
+    let Ok(b) = std::fs::read(crate::util::pasta().join("fixados.bin")) else {
+        return vec![];
+    };
+    let lido = cifrar(&b, false)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .unwrap_or_default();
+    let um = |v: &serde_json::Value| match (v["T"].as_str(), v["A"].as_str()) {
+        (Some(t), _) => Some(Item::Texto(t.into())),
+        (_, Some(a)) => Some(Item::Arquivo(a.into())),
+        _ => None,
+    };
+    lido.as_array().map(|l| l.iter().filter_map(um).collect()).unwrap_or_default()
+}
+/// Quem cifra é o Windows, com a senha da conta da pessoa.
+fn cifrar(b: &[u8], esconder: bool) -> Result<Vec<u8>> {
+    let entra = CRYPT_INTEGER_BLOB {
+        cbData: b.len() as u32,
+        pbData: b.as_ptr() as _,
+    };
+    let mut sai = CRYPT_INTEGER_BLOB::default();
+    unsafe {
+        if esconder {
+            CryptProtectData(&entra, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut sai)?;
+        } else {
+            CryptUnprotectData(&entra, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut sai)?;
+        }
+        let r = std::slice::from_raw_parts(sai.pbData, sai.cbData as usize).to_vec();
+        let _ = LocalFree(Some(HLOCAL(sai.pbData as _)));
+        Ok(r)
     }
 }
 

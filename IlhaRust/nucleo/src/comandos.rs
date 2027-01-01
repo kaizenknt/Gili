@@ -14,8 +14,10 @@ pub const QR: &str = "qr:";
 pub const PAINEL: &str = "painel:";
 /// Começo do que fala com o ar-condicionado; depois vem o que foi escrito.
 pub const AR: &str = "ar:";
+/// Começo do que é uma ordem para o PC (pc.rs); depois vem o que foi escrito.
+pub const PC: &str = "pc:";
 /// O que se acha pela busca sem ocupar lugar em menu nenhum.
-const PAINEIS: [(&str, &str, &str); 11] = [
+const PAINEIS: [(&str, &str, &str); 13] = [
     ("PC travado: fechar programa", "socorro nao responde congelou lento processos forcar", "socorro"),
     ("Mandar para o celular", "receber enviar arquivo telefone android iphone qr foto", "celular"),
     ("Quem está usando um arquivo", "nao apaga aberto em outro programa excluir", "quem"),
@@ -27,6 +29,12 @@ const PAINEIS: [(&str, &str, &str); 11] = [
     ("Jogos e desempenho", "fps medidor", "jogos"),
     ("Tarefas", "lista afazeres", "tarefas"),
     ("Notas", "anotar bloco", "notas"),
+    ("Hertz e monitores", "tela hz taxa atualizacao duplicar estender segundo", "telas"),
+    (
+        "Desligar depois ou não dormir",
+        "energia reiniciar suspender acordado agendar desligamento",
+        "energia",
+    ),
 ];
 
 /// Nome, palavras que também acham, e o endereço.
@@ -99,6 +107,9 @@ pub fn primeiros(texto: &str) -> Vec<App> {
             (h, m) => format!("Timer de {h} h {m} min"),
         };
         l.push(App::novo(nome, format!("{TIMER}{m}")));
+    }
+    if let Some(o) = crate::pc::entender(texto) {
+        l.push(App::novo(crate::pc::nome(o), format!("{PC}{}", texto.trim())));
     }
     if let Some((nome, _)) = crate::ar::entender(texto) {
         l.push(App::novo(nome, format!("{AR}{}", texto.trim())));
@@ -178,7 +189,10 @@ pub fn glifo(comando: &str) -> Option<char> {
         c if c.starts_with(ALARME) => Some('\u{E7ED}'),
         c if c.starts_with(FOCO) => Some('\u{E708}'),
         c if c.starts_with(QR) => Some('\u{ED14}'),
+        c if c.starts_with(PC) => crate::pc::entender(&c[PC.len()..]).map(crate::pc::glifo),
         c if c.starts_with(AR) || c == "painel:ar" => Some('\u{E9CA}'),
+        "painel:telas" => Some('\u{E7F4}'),
+        "painel:energia" => Some('\u{E7E8}'),
         c if c.starts_with(PAINEL) => Some('\u{E8A9}'),
         c if c.starts_with("https://") => Some('\u{E774}'),
         c if PAGINAS.iter().any(|p| p.2 == c) => Some('\u{E713}'),
@@ -209,6 +223,9 @@ mod testes {
         assert_eq!(primeiros("tempo de uso")[0].comando, "painel:tempo");
         assert_eq!(primeiros("horas jogo")[0].comando, "painel:tempo");
         assert!(primeiros("zz").is_empty());
+        let l = primeiros("desligar em 30 min");
+        assert_eq!((l[0].comando.as_str(), glifo(&l[0].comando)), ("pc:desligar em 30 min", Some('\u{E7E8}')));
+        assert_eq!(primeiros("hertz")[0].comando, "painel:telas");
     }
     #[test]
     fn alarmes() {

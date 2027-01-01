@@ -22,7 +22,7 @@ pub struct Atalho {
 const fn a(chave: &'static str, glifo: char, nome: &'static str, padrao: bool) -> Atalho {
     Atalho { chave, glifo, nome, padrao }
 }
-pub const ATALHOS: [Atalho; 11] = [
+pub const ATALHOS: [Atalho; 13] = [
     a("foco", '\u{E708}', "Foco", true),
     a("alarmes", '\u{E7ED}', "Alarmes", true),
     a("texto", '\u{E8C8}', "Copiar texto", true),
@@ -34,6 +34,8 @@ pub const ATALHOS: [Atalho; 11] = [
     a("redes", '\u{E701}', "Redes", false),
     a("aparelhos", '\u{E702}', "Bluetooth", false),
     a("ar", '\u{E9CA}', "Ar", true),
+    a("telas", '\u{E7F4}', "Tela", false),
+    a("energia", '\u{E7E8}', "Energia", false),
 ];
 
 /// Todos, na ordem da pessoa, e se aparecem. O que é novo entra no fim, do jeito que vem de fábrica.

@@ -165,6 +165,10 @@ pub enum Comando {
     Quem = 24,
     /// Mandar para o celular e receber dele. Só existe aqui.
     Celular = 25,
+    /// A taxa dos monitores e como estão ligados. Só existe aqui.
+    Telas = 26,
+    /// Desligar mais tarde e não deixar dormir. Só existe aqui.
+    Energia = 27,
 }
 /// A janela e o processo do Ilha.exe que nos abriu.
 static PRINCIPAL: (AtomicIsize, AtomicU32) = (AtomicIsize::new(0), AtomicU32::new(0));
@@ -194,7 +198,17 @@ pub fn pedir(c: Comando) {
 pub fn pedir_de_fora(c: Comando) {
     if matches!(
         c,
-        Comando::Rapido | Comando::Responder | Comando::Alarmes | Comando::Qr | Comando::Ar | Comando::Converter | Comando::Socorro | Comando::Quem | Comando::Celular
+        Comando::Telas
+            | Comando::Energia
+            | Comando::Rapido
+            | Comando::Responder
+            | Comando::Alarmes
+            | Comando::Qr
+            | Comando::Ar
+            | Comando::Converter
+            | Comando::Socorro
+            | Comando::Quem
+            | Comando::Celular
     ) {
         return;
     }
@@ -232,7 +246,9 @@ pub fn pedir_de_fora(c: Comando) {
         | Comando::Converter
         | Comando::Socorro
         | Comando::Quem
-        | Comando::Celular => {}
+        | Comando::Celular
+        | Comando::Telas
+        | Comando::Energia => {}
     }
 }
 /// Fecha o programa devolvendo ao Windows o espaço das barras e a barra de tarefas.

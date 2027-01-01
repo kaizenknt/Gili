@@ -23,11 +23,16 @@ pub enum Aviso {
     Travou,
     /// Caps Lock ou Num Lock mudou.
     Tecla,
+    /// O PC desliga em menos de um minuto.
+    Acabando,
 }
 impl Aviso {
     /// Espera a pessoa: com o mouse em cima, não some.
     pub fn de_programa(self) -> bool {
-        matches!(self, Aviso::Notificacao | Aviso::Mensagem | Aviso::Alarme | Aviso::Codigo | Aviso::Travou)
+        matches!(
+            self,
+            Aviso::Notificacao | Aviso::Mensagem | Aviso::Alarme | Aviso::Codigo | Aviso::Travou | Aviso::Acabando
+        )
     }
 }
 
@@ -183,6 +188,7 @@ impl Vista {
             Vista::Aviso(Aviso::Mensagem) => (380.0, 114.0, 26.0),
             Vista::Aviso(Aviso::Alarme) => (400.0, 52.0, 26.0),
             Vista::Aviso(Aviso::Travou) => (400.0, 68.0, 26.0),
+            Vista::Aviso(Aviso::Acabando) => (330.0, 52.0, 26.0),
             Vista::Aviso(Aviso::Codigo) => (360.0, 68.0, 26.0),
             Vista::Aviso(Aviso::Foco) => (360.0, 64.0, 26.0),
             Vista::Aviso(Aviso::Tecla) => (224.0, 40.0, 20.0),
@@ -228,6 +234,8 @@ pub enum Acao {
     CopiarCodigo,
     FecharTravado,
     EsperarTravado,
+    /// Não desligar mais o PC.
+    NaoAcabar,
     /// Tocar de novo daqui a cinco minutos.
     AdiarAlarme,
     /// O painel com o céu, o brilho, o som e as redes.
@@ -307,6 +315,7 @@ pub fn botoes(v: Vista) -> Vec<(Rect, Acao)> {
             (rect(w - 14.0 - 74.0, h / 2.0 - 16.0, 74.0, 32.0), Acao::FecharTravado),
             (rect(w - 14.0 - 74.0 - 8.0 - 74.0, h / 2.0 - 16.0, 74.0, 32.0), Acao::EsperarTravado),
         ],
+        Vista::Aviso(Aviso::Acabando) => vec![(rect(w - 12.0 - 84.0, 11.0, 84.0, 30.0), Acao::NaoAcabar)],
         Vista::Aviso(Aviso::Alarme) => vec![
             (rect(w - 12.0 - 68.0, 11.0, 68.0, 30.0), Acao::PararAlarme),
             (rect(w - 12.0 - 68.0 - 8.0 - 74.0, 11.0, 74.0, 30.0), Acao::AdiarAlarme),
@@ -550,6 +559,7 @@ mod testes {
             Vista::Aviso(Aviso::Mensagem),
             Vista::Aviso(Aviso::Alarme),
             Vista::Aviso(Aviso::Travou),
+            Vista::Aviso(Aviso::Acabando),
             Vista::Captura,
             Vista::Timer,
             Vista::Relogio { apps: 0 },

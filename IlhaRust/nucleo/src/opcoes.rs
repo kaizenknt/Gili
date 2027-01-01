@@ -104,7 +104,13 @@ pub fn separar(texto: &str) -> (&str, Option<&str>) {
 }
 /// O desenho de cada opção, pelo começo do nome.
 pub fn glifo(texto: &str) -> Option<char> {
-    const LISTA: [(&str, char); 66] = [
+    const LISTA: [(&str, char); 72] = [
+        ("Sempre no topo", '\u{E840}'),
+        ("Fixar em cima", '\u{E718}'),
+        ("Colar de outro jeito", '\u{E8D2}'),
+        ("Tirar da lista", '\u{E74D}'),
+        ("Desligar depois", '\u{E7E8}'),
+        ("Hertz e monitores", '\u{E7F4}'),
         ("Música", '\u{E8D6}'),
         ("Janelas e área", '\u{E737}'),
         ("Ajustes", '\u{E713}'),

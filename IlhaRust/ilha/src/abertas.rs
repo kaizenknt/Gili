@@ -260,6 +260,19 @@ pub fn minimizada_ou_primeira(l: impl Iterator<Item = isize> + Clone) -> Option<
     let mut minimizadas = l.clone().filter(|h| unsafe { IsIconic(HWND(*h as _)) }.as_bool());
     minimizadas.next().or_else(|| l.clone().next())
 }
+/// Está sempre por cima das outras?
+pub fn no_topo(h: isize) -> bool {
+    unsafe { GetWindowLongPtrW(HWND(h as _), GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 }
+}
+/// Passa a ficar por cima, ou volta ao normal.
+pub fn alternar_topo(h: isize) {
+    let onde = if no_topo(h) { HWND_NOTOPMOST } else { HWND_TOPMOST };
+    let jeito = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+    if let Err(e) = unsafe { SetWindowPos(HWND(h as _), Some(onde), 0, 0, 0, 0, jeito) } {
+        crate::util::anotar(&format!("sempre no topo: {e}")); // de administrador, por exemplo
+    }
+    crate::evento::enviar(crate::evento::Evento::PorCima);
+}
 pub fn minimizar(h: isize) {
     unsafe {
         let _ = ShowWindowAsync(HWND(h as _), SW_MINIMIZE);

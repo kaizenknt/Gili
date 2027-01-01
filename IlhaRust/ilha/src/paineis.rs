@@ -8,7 +8,7 @@ use crate::painel::{Feito, Painel, AMBIENTE, CAPA};
 use crate::rapido::{self, Novidade, Saida};
 use crate::recorte::Oque;
 use crate::util::{self, Comando};
-use crate::{celular, icones, janelas, leitor, microfone, midia, modos, quem, socorro, uso};
+use crate::{celular, energia, icones, janelas, leitor, microfone, midia, modos, quem, socorro, uso};
 use nucleo::alarme::{self, Alarme};
 use nucleo::ar::{Pedido, EXTRAS, LATERAL, MODOS, VENTOS, VERTICAL};
 use nucleo::blocos::{self, ATALHOS, BLOCOS};
@@ -16,6 +16,7 @@ use nucleo::config::Config;
 use nucleo::cores::Cores;
 use nucleo::jogos::{Jogos, LUGARES};
 use nucleo::painel::{posicao, somar_mes, Linha};
+use nucleo::pc::{Fim, Ordem, Quando};
 use nucleo::uso::{Historico, PERIODOS};
 use nucleo::widgets::{duracao, Clima, TempoDeTela};
 use smooth_compose::{Bitmap, Gfx};
@@ -115,6 +116,9 @@ enum Dados {
         mais: bool,
         bipe: bool,
     },
+    Telas(crate::telas::Estado),
+    /// Desligar: qual dos três, para quando se escolher o tempo.
+    Energia(usize),
     /// Os marcados, e se o último texto não tinha uma hora.
     Alarmes(Vec<Alarme>, bool),
 }
@@ -262,7 +266,16 @@ impl Rapido {
     }
     fn atalho(&self, i: usize) -> (u32, char, String, bool) {
         let a = &ATALHOS[i];
-        (ATALHO + i as u32, a.glifo, a.nome.into(), a.chave == "foco" && EM_FOCO.load(Relaxed))
+        (
+            ATALHO + i as u32,
+            a.glifo,
+            a.nome.into(),
+            match a.chave {
+                "foco" => EM_FOCO.load(Relaxed),
+                "energia" => energia::marcado().is_some() || energia::acordado().is_some(),
+                _ => false,
+            },
+        )
     }
     fn da_musica(&self, l: &mut Vec<Linha>) {
         let Some(m) = &self.musica else { return };
@@ -541,6 +554,80 @@ fn do_celular() -> Vec<Linha> {
     l.push(Linha::Botoes(vec![(2, '\u{E71A}', "Parar".into())]));
     l
 }
+fn do_telas(e: &crate::telas::Estado) -> Vec<Linha> {
+    let mut l = vec![Linha::Titulo("Tela".into(), Some((1, '\u{E713}')))];
+    if crate::telas::testando() {
+        l.push(Linha::Nota("Ficou bom? Sem resposta, volta sozinho em alguns segundos.".into(), 2));
+        l.push(Linha::Botoes(vec![(2, '\u{E73E}', "Manter".into()), (3, '\u{E7A7}', "Voltar".into())]));
+        return l;
+    }
+    if e.varios {
+        l.push(Linha::Nota("Com o segundo monitor".into(), 1));
+        l.push(Linha::Escolha {
+            id: 10,
+            opcoes: crate::telas::JEITOS.map(String::from).to_vec(),
+            marcada: e.jeito.unwrap_or(usize::MAX),
+        });
+    }
+    for (i, m) in e.monitores.iter().enumerate().take(4) {
+        let nome = if e.monitores.len() > 1 {
+            format!("Monitor {}", i + 1)
+        } else {
+            "Atualização".into()
+        };
+        l.push(Linha::Nota(format!("{nome}, {} x {}", m.tamanho.0, m.tamanho.1), 1));
+        l.push(Linha::Escolha {
+            id: LISTA + i as u32 * 10,
+            opcoes: m.taxas.iter().map(|t| format!("{t} Hz")).collect(),
+            marcada: m.taxas.iter().position(|t| *t == m.agora).unwrap_or(usize::MAX),
+        });
+    }
+    l
+}
+const FINS: [Fim; 3] = [Fim::Desligar, Fim::Reiniciar, Fim::Suspender];
+/// Daqui a quantos minutos.
+const DEPOIS: [(u32, &str); 4] = [(15, "15 min"), (30, "30 min"), (60, "1 h"), (120, "2 h")];
+const ACORDADO: [(u32, &str); 4] = [(60, "1 h"), (120, "2 h"), (240, "4 h"), (0, "Sempre")];
+fn do_energia(fim: usize) -> Vec<Linha> {
+    let mut l = vec![Linha::Titulo("Energia".into(), None)];
+    match energia::marcado() {
+        Some((f, hora)) => {
+            l.push(Linha::Nota(format!("O PC {} às {hora}. No último minuto a ilha avisa.", f.verbo()), 2));
+            l.push(Linha::Botoes(vec![(1, '\u{E711}', "Cancelar".into())]));
+        }
+        None => {
+            l.push(Linha::Escolha {
+                id: 10,
+                opcoes: FINS.iter().map(|f| f.nome().into()).collect(),
+                marcada: fim,
+            });
+            l.push(Linha::Nota("Daqui a quanto tempo".into(), 1));
+            l.push(Linha::Escolha {
+                id: 20,
+                opcoes: DEPOIS.iter().map(|d| d.1.into()).collect(),
+                marcada: usize::MAX,
+            });
+        }
+    }
+    l.push(Linha::Risco);
+    let acordado = energia::acordado();
+    l.push(Linha::Chave {
+        id: 2,
+        titulo: "Não deixar o PC dormir".into(),
+        detalhe: match &acordado {
+            Some(Some(h)) => format!("Até as {h}"),
+            Some(None) => "Até você desligar".into(),
+            None => "Nem apagar a tela".into(),
+        },
+        ligada: acordado.is_some(),
+    });
+    l.push(Linha::Escolha {
+        id: 30,
+        opcoes: ACORDADO.iter().map(|d| d.1.into()).collect(),
+        marcada: if acordado == Some(None) { 3 } else { usize::MAX },
+    });
+    l
+}
 /// Os botões do ar-condicionado.
 fn do_ar(v: &Visto, mais: bool, bipe: bool) -> Vec<Linha> {
     let de_novo = Linha::Item {
@@ -706,6 +793,8 @@ pub fn tem(c: Comando) -> bool {
             | Socorro
             | Quem
             | Celular
+            | Telas
+            | Energia
     )
 }
 
@@ -840,6 +929,8 @@ impl Dados {
             Comando::Converter => Dados::Converter,
             Comando::Socorro => Dados::Socorro(socorro::acompanhar()),
             Comando::Quem => Dados::Quem,
+            Comando::Telas => Dados::Telas(crate::telas::ler()),
+            Comando::Energia => Dados::Energia(energia::marcado().map_or(0, |m| FINS.iter().position(|f| *f == m.0).unwrap_or(0))),
             Comando::Celular => {
                 celular::comecar();
                 Dados::Celular
@@ -1085,6 +1176,8 @@ impl Dados {
             Dados::Converter => do_conversor(),
             Dados::Socorro(_) => do_socorro(),
             Dados::Quem => do_quem(),
+            Dados::Telas(e) => do_telas(e),
+            Dados::Energia(fim) => do_energia(*fim),
             Dados::Celular => do_celular(),
             Dados::Ar { visto, mais, bipe, .. } => do_ar(visto, *mais, *bipe),
             Dados::Alarmes(lista, nao_entendi) => {
@@ -1134,7 +1227,7 @@ impl Aberto {
             Comando::Calendario => 262.0,
             Comando::Downloads | Comando::Capturas | Comando::Notas | Comando::Responder | Comando::Alarmes | Comando::Ar | Comando::Converter => 340.0,
             Comando::Socorro | Comando::Quem => 380.0,
-            Comando::Clima => 380.0,
+            Comando::Clima | Comando::Telas | Comando::Energia => 380.0,
             _ => 308.0,
         };
         let mouse = janelas::mouse();
@@ -1146,7 +1239,15 @@ impl Aberto {
         let na_ilha = sempre
             || matches!(
                 qual,
-                Comando::Mixer | Comando::Rapido | Comando::Responder | Comando::Alarmes | Comando::Qr | Comando::Ar | Comando::Converter
+                Comando::Mixer
+                    | Comando::Rapido
+                    | Comando::Responder
+                    | Comando::Alarmes
+                    | Comando::Qr
+                    | Comando::Ar
+                    | Comando::Converter
+                    | Comando::Telas
+                    | Comando::Energia
             ) && mouse.1 < (area.1 + area.3) / 2;
         let painel = Painel::novo(gfx, cores, transparente, k, largura, linhas, |tamanho| {
             let em_cima = sempre || mouse.1 < (area.1 + area.3) / 2;
@@ -1249,6 +1350,9 @@ impl Aberto {
         if let Novidade::Mudou(qual) = n {
             if qual != self.qual {
                 return Ok(());
+            }
+            if let Dados::Telas(e) = &mut self.dados {
+                *e = crate::telas::ler();
             }
             self.pedir_icones();
             return self.refazer();
@@ -1553,6 +1657,8 @@ impl Aberto {
                         "texto" => crate::evento::enviar(Evento::Recortar(Oque::Texto)),
                         "cor" => crate::evento::enviar(Evento::Recortar(Oque::Cor)),
                         "ar" => util::pedir(Comando::Ar),
+                        "telas" => util::pedir(Comando::Telas),
+                        "energia" => util::pedir(Comando::Energia),
                         "mixer" => util::pedir(Comando::Mixer),
                         "tempo" => util::pedir(Comando::TempoDeTela),
                         "jogos" => util::pedir(Comando::Jogos),
@@ -1607,6 +1713,38 @@ impl Aberto {
                     return Depois::Fechar;
                 }
             },
+            Dados::Telas(e) => match (id, na_lista) {
+                (_, Some(i)) => {
+                    if let Some((m, t)) = e.monitores.get(i / 10).and_then(|m| Some((m, *m.taxas.get(i % 10)?))) {
+                        crate::telas::experimentar(m, t);
+                    }
+                }
+                (1, _) => {
+                    util::executar("ms-settings:display", "", false);
+                    return Depois::Fechar;
+                }
+                (2 | 3, _) => crate::telas::responder(id == 2),
+                _ => {
+                    crate::telas::por_jeito((id.saturating_sub(10)) as usize);
+                    return Depois::Fechar;
+                }
+            },
+            Dados::Energia(fim) => {
+                let i = (id % 10) as usize;
+                let ordem = match id {
+                    1 => Ordem::Desistir,
+                    2 if energia::acordado().is_some() => Ordem::PodeDormir,
+                    2 => Ordem::Acordado(None),
+                    10..=12 => {
+                        *fim = i;
+                        return Depois::Nada;
+                    }
+                    20..=23 => Ordem::Acabar(FINS[(*fim).min(2)], Quando::Em(DEPOIS[i].0)),
+                    _ => Ordem::Acordado(Some(ACORDADO[i.min(3)].0).filter(|m| *m > 0)),
+                };
+                crate::evento::enviar(Evento::Pc(ordem));
+                return Depois::Fechar; // a ilha diz o que ficou marcado
+            }
             Dados::Quem => match na_lista {
                 Some(i) => quem::fechar(i),
                 None => quem::procurar(),

@@ -36,6 +36,9 @@ pub fn abrir(a: &App, dona: windows::Win32::Foundation::HWND) {
     if let Some(t) = a.comando.strip_prefix(comandos::AR) {
         return crate::ar::pedir(t);
     }
+    if let Some(o) = a.comando.strip_prefix(comandos::PC).and_then(nucleo::pc::entender) {
+        return enviar(Evento::Pc(o));
+    }
     if let Some(p) = a.comando.strip_prefix(comandos::PAINEL) {
         use crate::util::{pedir, Comando::*};
         return pedir(match p {
@@ -49,6 +52,8 @@ pub fn abrir(a: &App, dona: windows::Win32::Foundation::HWND) {
             "socorro" => Socorro,
             "quem" => Quem,
             "celular" => Celular,
+            "telas" => Telas,
+            "energia" => Energia,
             _ => Notas,
         });
     }
