@@ -11,6 +11,11 @@ static SOZINHA: AtomicBool = AtomicBool::new(false);
 /// Uma tecla sem função: com ela o Windows vê "Win + algo" e não abre o menu dele.
 const FANTASMA: u8 = 0xE8;
 
+/// Avisar Caps Lock e Num Lock. Falso em tela cheia.
+static TRAVAS: AtomicBool = AtomicBool::new(false);
+pub fn assumir_travas(sim: bool) {
+    TRAVAS.store(sim, SeqCst);
+}
 /// O Alt+Tab é nosso? E o painel dele está aberto?
 static ALTERNAR: AtomicBool = AtomicBool::new(false);
 static ALTERNANDO: AtomicBool = AtomicBool::new(false);
@@ -86,8 +91,13 @@ pub fn olhar(k: &KBDLLHOOKSTRUCT, mensagem: u32) -> bool {
         return false;
     }
     let desceu = matches!(mensagem, WM_KEYDOWN | WM_SYSKEYDOWN);
-    if alt_tab(k, desceu) {
+    let t = VIRTUAL_KEY(k.vkCode as u16);
+    if alt_tab(k, desceu) || crate::espiar::olhar(t, desceu) {
         return true;
+    }
+    // Ao soltar, o Windows já sabe como ficou
+    if !desceu && matches!(t, VK_CAPITAL | VK_NUMLOCK) && TRAVAS.load(SeqCst) {
+        enviar(Evento::Trava(t == VK_NUMLOCK));
     }
     if NOSSA.load(SeqCst) {
         tecla_windows(k, desceu);

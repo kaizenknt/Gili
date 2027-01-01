@@ -29,6 +29,7 @@ mod desinstalar;
 mod despertar;
 mod discos;
 mod dock;
+mod espiar;
 mod evento;
 mod fps;
 mod horario;
@@ -133,7 +134,7 @@ use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, ReleaseCapture, SetCapture, VK_DELETE, VK_LBUTTON, VK_RBUTTON};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState, ReleaseCapture, SetCapture, VK_CAPITAL, VK_DELETE, VK_LBUTTON, VK_NUMLOCK, VK_RBUTTON};
 use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_ACCEPTS_NOTIFICATIONS, QUNS_APP};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -691,6 +692,8 @@ impl App {
     fn arrumar_tecla(&self) {
         tecla::assumir(estilo::iniciar(&self.cfg).is_some() && !self.cheia);
         tecla::assumir_alt_tab(self.cfg.alt_tab_proprio && !self.cheia);
+        tecla::assumir_travas(self.cfg.avisar_teclas && !self.cheia);
+        espiar::assumir(self.cfg.ver_com_espaco && !self.cheia);
     }
 
     // ---------------------------------------------------------------- menu Iniciar
@@ -2429,6 +2432,11 @@ impl App {
                 Zona::Celular => celular::mandar(arquivos),
                 _ => quem::receber(arquivos),
             },
+            Evento::Trava(num) => {
+                let qual = if num { VK_NUMLOCK } else { VK_CAPITAL };
+                self.dados.trava = (num, unsafe { GetKeyState(qual.0 as i32) } & 1 == 1);
+                self.avisar(Aviso::Tecla, 1300)?;
+            }
             Evento::Travou(pid) => {
                 let ocupada = self.cheia || self.foco.is_some() || self.painel.is_some() || !self.cfg.avisar_travados;
                 if !ocupada && socorro::da_para_fechar(pid) {
@@ -2903,7 +2911,13 @@ const TRAVA: PCWSTR = w!(r"Local\IlhaNativa.Instancia");
 
 fn main() {
     let argumentos: Vec<String> = std::env::args().collect();
-    if ajudante::ser(&argumentos) || converter::ser(&argumentos) || vigia::ser(&argumentos) || recentes::ser(&argumentos) || atualizar::ser(&argumentos) {
+    if ajudante::ser(&argumentos)
+        || converter::ser(&argumentos)
+        || vigia::ser(&argumentos)
+        || recentes::ser(&argumentos)
+        || atualizar::ser(&argumentos)
+        || espiar::ser(&argumentos)
+    {
         return;
     }
     // Instalada para todos, mas esta pessoa não quer

@@ -21,6 +21,8 @@ pub enum Aviso {
     Foco,
     /// Um programa parou de responder.
     Travou,
+    /// Caps Lock ou Num Lock mudou.
+    Tecla,
 }
 impl Aviso {
     /// Espera a pessoa: com o mouse em cima, não some.
@@ -183,6 +185,7 @@ impl Vista {
             Vista::Aviso(Aviso::Travou) => (400.0, 68.0, 26.0),
             Vista::Aviso(Aviso::Codigo) => (360.0, 68.0, 26.0),
             Vista::Aviso(Aviso::Foco) => (360.0, 64.0, 26.0),
+            Vista::Aviso(Aviso::Tecla) => (224.0, 40.0, 20.0),
             Vista::Aviso(_) => (320.0, 44.0, 22.0),
         }
     }

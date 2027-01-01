@@ -66,6 +66,10 @@ pub struct Config {
     pub atualizar_sozinho: bool,
     /// Um programa que para de responder aparece na ilha, com o botão de fechar.
     pub avisar_travados: bool,
+    /// Caps Lock e Num Lock aparecem na ilha ao mudar.
+    pub avisar_teclas: bool,
+    /// Espaço no Explorador mostra o arquivo sem abrir.
+    pub ver_com_espaco: bool,
     pub paleta_ativa: String,
     /// Ícones de programas que aparecem na ilha (nucleo::minimizados::endereco).
     pub ilha_apps: Vec<String>,
@@ -164,6 +168,8 @@ impl Default for Config {
             silencio_ao_compartilhar: true,
             atualizar_sozinho: true,
             avisar_travados: true,
+            avisar_teclas: true,
+            ver_com_espaco: true,
             mostrar_codigos: true,
             tempo_de_uso: false,
             painel_blocos: vec![],
@@ -218,6 +224,8 @@ impl Config {
             silencio_ao_compartilhar: outra.silencio_ao_compartilhar,
             atualizar_sozinho: outra.atualizar_sozinho,
             avisar_travados: outra.avisar_travados,
+            avisar_teclas: outra.avisar_teclas,
+            ver_com_espaco: outra.ver_com_espaco,
             mostrar_codigos: outra.mostrar_codigos,
             tempo_de_uso: outra.tempo_de_uso,
             painel_blocos: outra.painel_blocos.clone(),

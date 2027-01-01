@@ -3,6 +3,11 @@
 O que estiver na primeira lista aparece na Central quando a versão sai.
 
 ## Agora
+- Selecione um arquivo no Explorador e aperte Espaço para ver sem abrir: fotos, PDF, textos, zip e pastas. As setas passam para o próximo.
+- A busca do Iniciar converte medidas: escreva "36 km/h em m/s" ou "3 kg em libras". Enter copia.
+- A ilha mostra quando você liga ou desliga o Caps Lock e o Num Lock.
+
+## Versão 98
 - PC travado: Ctrl+Alt+Esc abre na ilha a lista do que parou de responder e do que mais pesa, com o botão de fechar.
 - A ilha avisa quando um programa para de responder. Dá para desligar na Central, em Ilha, O que mostra.
 - Solte um arquivo na ilha, em Celular, e baixe no telefone pelo QR code. Também manda do telefone para o PC.

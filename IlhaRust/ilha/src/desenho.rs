@@ -33,6 +33,8 @@ pub struct Dados {
     pub convertido: bool,
     /// Em cima de qual cartão está o arquivo que está sendo arrastado.
     pub zona: Zona,
+    /// Num Lock, e não Caps Lock, e se ficou ligado.
+    pub trava: (bool, bool),
     /// O nome do programa que parou de responder.
     pub travou: String,
     /// As linhas da gaveta e se há mais para cima e para baixo.
@@ -378,6 +380,17 @@ pub fn pintar(p: &mut Painter, v: Vista, d: &Dados, c: &Cores, sobre: Sobre) {
             p.icon(if tomada { '\u{E945}' } else { '\u{E83F}' }, rect(16.0, h / 2.0 - 8.0, 16.0, 16.0), 16.0, cor);
             p.text(if tomada { "Carregando" } else { "Na bateria" }, rect(42.0, 0.0, 180.0, h), t(14.0, 400, c.texto));
             p.text(&format!("{pct}%"), rect(w - 16.0 - 80.0, 0.0, 80.0, h), em(Align::Right, t(14.0, 600, cor)));
+        }
+        Vista::Aviso(Aviso::Tecla) => {
+            let (num, ligado) = d.trava;
+            let cor = if ligado { c.destaque } else { c.sutil };
+            p.icon(if ligado { '\u{E72E}' } else { '\u{E785}' }, rect(16.0, h / 2.0 - 8.0, 16.0, 16.0), 15.0, cor);
+            p.text(if num { "Num Lock" } else { "Caps Lock" }, rect(42.0, 0.0, 100.0, h), t(13.0, 600, c.texto));
+            p.text(
+                if ligado { "Ligado" } else { "Desligado" },
+                rect(w - 16.0 - 80.0, 0.0, 80.0, h),
+                em(Align::Right, t(13.0, 400, cor)),
+            );
         }
         Vista::Aviso(Aviso::TimerFim) => {
             p.icon('\u{E916}', rect(16.0, h / 2.0 - 8.0, 16.0, 16.0), 16.0, c.destaque);

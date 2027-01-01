@@ -56,6 +56,8 @@ public class Config
     public string LetraDaMusica { get; set; } = "Aberta";    // a letra da música na ilha: Nao, Aberta, Sempre
     public bool AtualizarSozinho { get; set; } = true;       // baixa e instala as versões novas do GitHub (atualizar.rs)
     public bool AvisarTravados { get; set; } = true;         // um programa que para de responder aparece na ilha, com o botão de fechar
+    public bool AvisarTeclas { get; set; } = true;           // Caps Lock e Num Lock aparecem na ilha ao mudar
+    public bool VerComEspaco { get; set; } = true;           // Espaço no Explorador mostra o arquivo sem abrir (espiar.rs)
     public bool AbrirAoLigar { get; set; } = true;         // só vale se houver algo para abrir a ilha no login (ligar.rs)
     public bool ModoLeve { get; set; }                 // sem papel animado nem animações contínuas
 

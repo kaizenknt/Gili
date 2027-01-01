@@ -119,7 +119,9 @@ impl Guardados {
     }
     /// O que mostrar para uma busca: a conta, se for uma; os programas; e os arquivos, que chegam um pouco depois.
     pub fn achar(&self, onde: &[App], busca: &str) -> Vec<App> {
-        let conta = nucleo::contas::conta(busca).map(|r| App::novo(format!("= {r}"), format!("{CONTA}{r}")));
+        let conta = nucleo::contas::conta(busca)
+            .or_else(|| nucleo::medidas::converter(busca))
+            .map(|r| App::novo(format!("= {r}"), format!("{CONTA}{r}")));
         let mut l: Vec<App> = conta.into_iter().chain(comandos::primeiros(busca)).chain(procurar(onde, busca)).collect();
         l.extend(comandos::paginas(busca));
         if self.arquivos.0 == busca {

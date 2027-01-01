@@ -340,6 +340,12 @@ Só se lê de quem é e quando chegou, nunca o texto. A cada 1,5 s uma pergunta 
 
 **Celular (v97):** `celular.rs` atende o navegador do telefone pela rede local; o entendimento dos pedidos e a página estão em `nucleo::celular`. O endereço tem uma chave sorteada de 128 bits e sai do ar após dez minutos sem uso. É HTTP comum, sem criptografia além da do Wi-Fi. O que chega vai para Downloads marcado como vindo da internet. Soltar na ilha mostra quatro cartões: Guardar, Converter, Celular e Quem usa (`nucleo::estado::ZONAS`).
 
+**Ver com Espaço (v99):** `espiar.rs`. A tecla passa pelo gancho que já existia (`som.rs`, `tecla.rs`); só vale com o teclado na lista de arquivos do Explorador ou na área de trabalho, nunca ao mudar um nome nem em tela cheia. Quem mostra é outra cópia (`IlhaNativa.exe --espiar`), que some com a janela, então a ilha não guarda nada. Imagens pelo WIC (já giradas), PDF pelo Windows, página a página, texto até 1 MB, o índice de um zip sem extrair, e a miniatura do Windows para o resto. Arquivo que está só na nuvem não é baixado. As regras estão em `nucleo::espiar`; a chave é `VerComEspaco`.
+
+**Medidas na busca (v99):** `nucleo::medidas`. Moedas ficam de fora porque dependem da cotação.
+
+**Caps Lock e Num Lock (v99):** o mesmo gancho avisa ao soltar a tecla (`Evento::Trava`, `Aviso::Tecla`); a chave é `AvisarTeclas`.
+
 **Iniciar da Ilha:** em grade, com a busca em cima, atalhos e desligar embaixo. No automático abre em cima do botão Iniciar do dock, segue a barra do Windows ou, na Ilha total, sai da ilha. O lugar muda pelo botão direito no próprio menu ou na Central.
 
 **Tamanho do dock:** Mini, Pequeno, Normal ou Grande, no botão direito do dock ou na Central (`DockTamanho`).

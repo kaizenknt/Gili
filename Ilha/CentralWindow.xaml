@@ -903,6 +903,7 @@
 <TextBlock Text="Avisos" Style="{StaticResource Secao}" Margin="0,0,0,4"/>
 <CheckBox x:Name="ChkNotificacoes" Content="Notificações dos programas" Tag="WhatsApp, Discord e outros: a mensagem aparece na ilha, e clicar nela abre o programa. Não aparece em tela cheia. Lidas só no PC, nada é guardado."/>
 <CheckBox x:Name="ChkTravados" Content="Programa que parou de responder" Tag="A ilha avisa e mostra o botão de fechar. Em jogo ela não aparece sozinha: aperte Ctrl+Alt+Esc para abrir a lista do que está pesando."/>
+<CheckBox x:Name="ChkTeclas" Content="Caps Lock e Num Lock" Tag="Aparece por um instante quando você liga ou desliga. Não aparece em tela cheia."/>
 <CheckBox x:Name="ChkCodigos" Content="Códigos de login" Tag="O código que chega numa notificação do Windows aparece grande na ilha, com um botão de copiar. Ele não é guardado."/>
 <CheckBox x:Name="ChkDownloads" Content="Downloads prontos" Tag="Quando um download termina na pasta Downloads, ele aparece na ilha: clique para abrir, veja na pasta ou arraste dali para outro programa."/>
 <CheckBox x:Name="ChkSilencio" Content="Silêncio ao compartilhar a tela" Tag="Enquanto outro programa grava ou transmite a tela, as mensagens, os códigos e os downloads não aparecem na ilha. Alguns programas pegam a imagem direto da placa de vídeo e não são percebidos."/>
@@ -990,6 +991,7 @@
 <Border Style="{StaticResource Cartao}">
 <StackPanel>
 <CheckBox x:Name="ChkAnimarJanelas" Content="Animação das janelas" Tag="Cada estilo abre e minimiza as janelas de um jeito. No Padrão, fica a do Windows. Descansa em tela cheia e no Modo Leve."/>
+<CheckBox x:Name="ChkEspaco" Content="Ver arquivos com Espaço" Tag="Selecione um arquivo no Explorador ou na área de trabalho e aperte Espaço para ver sem abrir: fotos, PDF, textos, zip e pastas. As setas passam para o próximo, e Espaço ou Esc fecha."/>
 <CheckBox x:Name="ChkAltTab" Content="Alt+Tab da ilha" Tag="As janelas aparecem ao vivo, com a cara do estilo. Segure Alt e aperte Tab; solte para escolher. Em tela cheia, fica o do Windows."/>
 <DockPanel Style="{StaticResource Linha}">
                                     <ComboBox x:Name="CmbAltTabVisual" DockPanel.Dock="Right"/>

@@ -17,6 +17,9 @@ pub fn chamar() {
 }
 /// Abre outra cópia deste programa, na menor prioridade, para um serviço só.
 pub fn outra_copia(argumentos: String) {
+    outra_copia_com(argumentos, IDLE_PRIORITY_CLASS);
+}
+pub fn outra_copia_com(argumentos: String, prioridade: PROCESS_CREATION_FLAGS) {
     let Ok(eu) = std::env::current_exe() else { return };
     let linha = format!("\"{}\" {argumentos}", eu.display());
     std::thread::spawn(move || unsafe {
@@ -27,7 +30,7 @@ pub fn outra_copia(argumentos: String) {
         };
         let mut p = PROCESS_INFORMATION::default();
         let linha = Some(PWSTR(linha.as_mut_ptr()));
-        match CreateProcessW(None, linha, None, None, false, IDLE_PRIORITY_CLASS, None, None, &inicio, &mut p) {
+        match CreateProcessW(None, linha, None, None, false, prioridade, None, None, &inicio, &mut p) {
             Ok(()) => {
                 let _ = CloseHandle(p.hThread);
                 let _ = CloseHandle(p.hProcess);

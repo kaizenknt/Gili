@@ -96,7 +96,7 @@ impl Leitor<'_> {
     }
 }
 /// `1.234,56`, `3,5` e `3.5`: o último sinal é o dos centavos, a não ser que separe três casas de um número com vários.
-fn ler_numero(t: &str) -> Option<f64> {
+pub(crate) fn ler_numero(t: &str) -> Option<f64> {
     let virgula = t.matches(',').count();
     let ponto = t.matches('.').count();
     let limpo = match (virgula, ponto) {
@@ -117,7 +117,7 @@ pub fn conta(texto: &str) -> Option<String> {
     let v = l.soma(40)?;
     (l.ve().is_none() && l.contas > 0 && v.is_finite() && v.abs() < 1e15).then(|| escrever(v))
 }
-fn escrever(v: f64) -> String {
+pub(crate) fn escrever(v: f64) -> String {
     let t = format!("{:.8}", if v.abs() < 5e-9 { 0.0 } else { v });
     let (inteiro, resto) = t.split_once('.').unwrap_or((&t, ""));
     let resto = resto.trim_end_matches('0');
