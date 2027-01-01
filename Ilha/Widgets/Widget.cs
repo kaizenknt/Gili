@@ -176,6 +176,8 @@ internal static class CatalogoDeWidgets
         new("tocando", "Mídia e som", "Tocando agora", "Música ou vídeo atual, com os controles.", () => new WidgetTocando(), "G"),
         new("volume", "Mídia e som", "Volume", "Role o mouse em cima para mudar; clique silencia.", () => new WidgetVolume(), "P"),
 
+        new("fotos", "Mídia e som", "Fotos", "Passa as fotos de uma pasta sua. Solto na tela ele fica grande; o botão direito escolhe a pasta.", () => new WidgetFotos()),
+
         new("clima", "Online", "Clima", "Temperatura e previsão do dia para a sua cidade.", () => new WidgetClima()),
         new("gratis", "Online", "Jogos grátis", "Os jogos que a Epic está dando e as promoções da Steam. Clique para ver a lista e abrir a loja.", () => new WidgetGratis()),
         new("ar", "Casa", "Ar-condicionado", "A temperatura do ar da Gree na sua rede. Clique abre os controles.", () => new WidgetAr()),

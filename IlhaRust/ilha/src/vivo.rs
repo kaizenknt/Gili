@@ -6,7 +6,7 @@ use smooth_motion::Spring;
 use smooth_shapes::color::Color;
 use smooth_shapes::{rect, Rect};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Foundation::TimeSpan;
 use windows::UI::Composition::*;
@@ -26,9 +26,116 @@ pub struct Jeito {
     pub cor: Color,
     pub sutil: Color,
 }
+/// Quanto da linha já foi cantado, e como continua.
+#[derive(Clone, Debug)]
+pub struct Canto {
+    /// Quando a linha começa: diz qual é.
+    linha: u64,
+    /// Em segundos desde o começo da linha, quanto dela, de 0 a 1.
+    pontos: Vec<(f32, f32)>,
+    em: f32,
+    lido: Instant,
+    tocando: bool,
+}
+impl Canto {
+    pub fn novo(pontos: &[(u64, f32)], ms: u64, velocidade: f64, tocando: bool) -> Option<Canto> {
+        let linha = pontos.first()?.0;
+        let s = |t: u64| ((t as f64 - linha as f64) / 1000.0 / velocidade.max(0.1)) as f32;
+        Some(Canto {
+            linha,
+            pontos: pontos.iter().map(|p| (s(p.0), p.1)).collect(),
+            em: s(ms),
+            lido: Instant::now(),
+            tocando,
+        })
+    }
+    fn agora(&self) -> f32 {
+        self.em + if self.tocando { self.lido.elapsed().as_secs_f32() } else { 0.0 }
+    }
+    /// Os dois estão no mesmo ponto: não precisa começar de novo.
+    pub fn igual(&self, o: &Canto) -> bool {
+        (self.linha, self.tocando) == (o.linha, o.tocando) && self.pontos.len() == o.pontos.len() && (self.agora() - o.agora()).abs() < 0.2
+    }
+}
+fn mesmo_canto(a: &Option<Canto>, b: &Option<Canto>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a.igual(b),
+        (a, b) => a.is_none() && b.is_none(),
+    }
+}
+/// Uma linha: a letra apagada, e por cima ela acesa, descoberta aos poucos.
+struct Camada {
+    base: Layer,
+    acesa: Layer,
+    corte: InsetClip,
+}
+impl Camada {
+    fn nova(gfx: &Rc<Gfx>) -> Result<Camada> {
+        let (base, acesa, corte) = (gfx.layer()?, gfx.layer()?, gfx.compositor.CreateInsetClip()?);
+        acesa.visual.SetClip(&corte)?;
+        acesa.visual.SetIsVisible(false)?;
+        base.visual.Children()?.InsertAtTop(&acesa.visual)?;
+        Ok(Camada { base, acesa, corte })
+    }
+    /// Descobre a linha no ritmo dela.
+    fn cantar(&self, gfx: &Gfx, j: Jeito, texto: &str, canto: &Option<Canto>) -> Result<()> {
+        self.acesa.visual.SetIsVisible(canto.is_some())?;
+        let Some(c) = canto else { return Ok(()) };
+        let size = tamanho(gfx, j, texto);
+        let letras = texto.chars().count();
+        let largura = |n: usize| {
+            let parte: String = texto.chars().take(n).collect();
+            gfx.shared.measure(&parte, size, 600, None).0
+        };
+        let (w, inteira) = (j.onde.w, largura(letras).min(j.onde.w));
+        let falta = |parte: f32| {
+            let feito = if parte >= 1.0 {
+                inteira
+            } else {
+                largura((parte * letras as f32).round() as usize).min(inteira)
+            };
+            (w - (w - inteira) / 2.0 - feito).max(0.0) * j.k
+        };
+        let pontos: Vec<(f32, f32)> = c.pontos.iter().map(|p| (p.0, falta(p.1))).collect();
+        let agora = c.agora();
+        let i = pontos.partition_point(|p| p.0 <= agora);
+        let de = match (i.checked_sub(1).map(|i| pontos[i]), pontos.get(i)) {
+            (Some(a), Some(b)) => a.1 + (b.1 - a.1) * (agora - a.0) / (b.0 - a.0).max(0.001),
+            (Some(a), None) => a.1,
+            (None, b) => b.map_or(0.0, |b| b.1),
+        };
+        let resta = pontos.last().map_or(0.0, |p| p.0) - agora;
+        if !c.tocando || resta < 0.03 {
+            self.corte.StopAnimation(h!("RightInset"))?;
+            return self.corte.SetRightInset(de);
+        }
+        let (a, reta) = (gfx.compositor.CreateScalarKeyFrameAnimation()?, gfx.compositor.CreateLinearEasingFunction()?);
+        a.InsertKeyFrame(0.0, de)?;
+        let mut antes = 0.0;
+        for p in &pontos[i..] {
+            // Dois pontos no mesmo instante: o compositor não aceita
+            let quando = ((p.0 - agora) / resta).clamp(0.0, 1.0);
+            if quando > antes {
+                a.InsertKeyFrameWithEasingFunction(quando, p.1, &reta)?;
+                antes = quando;
+            }
+        }
+        a.SetDuration(TimeSpan {
+            Duration: (resta * 10_000_000.0) as i64,
+        })?;
+        self.corte.StartAnimation(h!("RightInset"), &a)
+    }
+}
+/// As linhas compridas encolhem um pouco antes de serem cortadas.
+fn tamanho(gfx: &Gfx, j: Jeito, texto: &str) -> f32 {
+    let size = if j.duas { 14.0 } else { 12.5 };
+    (size * j.onde.w / gfx.shared.measure(texto, size, 600, None).0.max(1.0)).clamp(size * 0.8, size)
+}
 pub struct Letra {
+    gfx: Rc<Gfx>,
     caixa: ContainerVisual,
-    camadas: [Layer; 2],
+    camadas: [Camada; 2],
+    canto: Option<Canto>,
     /// Qual das duas está à mostra.
     qual: usize,
     mostra: Option<(Jeito, (String, String))>,
@@ -38,14 +145,16 @@ impl Letra {
         let caixa = gfx.compositor.CreateContainerVisual()?;
         caixa.SetClip(&gfx.compositor.CreateInsetClip()?)?;
         caixa.SetIsVisible(false)?;
-        let camadas = [gfx.layer()?, gfx.layer()?];
+        let camadas = [Camada::nova(gfx)?, Camada::nova(gfx)?];
         for c in &camadas {
-            caixa.Children()?.InsertAtTop(&c.visual)?;
+            caixa.Children()?.InsertAtTop(&c.base.visual)?;
         }
         dentro.Children()?.InsertAtTop(&caixa)?;
         Ok(Letra {
+            gfx: gfx.clone(),
             caixa,
             camadas,
+            canto: None,
             qual: 0,
             mostra: None,
         })
@@ -57,10 +166,21 @@ impl Letra {
         Ok(())
     }
     /// `mexer`: a linha nova sobe para o lugar da que passou.
-    pub fn mostrar(&mut self, j: Jeito, linhas: &(String, String), mexer: bool) -> Result<()> {
+    /// `canto`: o ritmo da linha; sem ele, ela aparece inteira acesa.
+    pub fn mostrar(&mut self, j: Jeito, linhas: &(String, String), canto: &Option<Canto>, mexer: bool) -> Result<()> {
+        let mesmo = mesmo_canto(&self.canto, canto);
+        let trocou = self.canto.is_some() != canto.is_some();
+        if !mesmo {
+            self.canto = canto.clone();
+        }
         let antes = self.mostra.replace((j, linhas.clone()));
         match &antes {
-            Some(a) if *a == (j, linhas.clone()) => return Ok(()),
+            Some(a) if *a == (j, linhas.clone()) && !trocou => {
+                if mesmo {
+                    return Ok(());
+                }
+                return self.camadas[self.qual].cantar(&self.gfx, j, &linhas.0, &self.canto);
+            }
             None => self.caixa.SetIsVisible(true)?,
             _ => {}
         }
@@ -80,8 +200,10 @@ impl Letra {
         if deslizar {
             self.qual = 1 - self.qual;
         }
-        let (nova, velha) = (&self.camadas[self.qual], &self.camadas[1 - self.qual]);
-        pintar(nova, j, linhas)?;
+        let nova = &self.camadas[self.qual];
+        pintar(&self.gfx, nova, j, linhas, self.canto.is_some())?;
+        nova.cantar(&self.gfx, j, &linhas.0, &self.canto)?;
+        let (nova, velha) = (&nova.base, &self.camadas[1 - self.qual].base);
         if !deslizar {
             fade(&nova.visual, None, 1.0, Duration::ZERO, Duration::ZERO)?;
             go(&nova.visual, h!("Offset.Y"), None, 0.0, None, Duration::ZERO)?;
@@ -95,31 +217,29 @@ impl Letra {
         fade(&velha.visual, None, 0.0, TROCA, Duration::ZERO)
     }
 }
-fn pintar(c: &Layer, j: Jeito, (atual, depois): &(String, String)) -> Result<()> {
+fn pintar(gfx: &Gfx, c: &Camada, j: Jeito, (atual, depois): &(String, String), aos_poucos: bool) -> Result<()> {
     let atual = if atual.is_empty() { "\u{266A}" } else { atual };
-    let w = j.onde.w;
-    c.paint(w, j.onde.h, j.k, |p| {
-        let linhas = if j.duas {
-            vec![
-                (atual, rect(0.0, 0.0, w, LINHA), 14.0, 600, j.cor),
-                (depois.as_str(), rect(0.0, LINHA, w, LINHA), 12.0, 400, j.sutil),
-            ]
-        } else {
-            vec![(atual, rect(0.0, 0.0, w, j.onde.h), 12.5, 600, j.cor)]
-        };
-        for (texto, r, size, weight, color) in linhas {
-            // As compridas encolhem um pouco antes de serem cortadas
-            let size = (size * w / p.measure(texto, size, weight).max(1.0)).clamp(size * 0.8, size);
-            let estilo = TextStyle {
-                size,
-                weight,
-                align: Align::Center,
-                color,
-                wrap: false,
-            };
-            p.text(texto, r, estilo);
+    let (w, h) = (j.onde.w, if j.duas { LINHA } else { j.onde.h });
+    let estilo = |size, weight, color| TextStyle {
+        size,
+        weight,
+        align: Align::Center,
+        color,
+        wrap: false,
+    };
+    let size = tamanho(gfx, j, atual);
+    c.base.paint(w, j.onde.h, j.k, |p| {
+        let cor = if aos_poucos { j.cor.alpha(j.cor.a * 0.42) } else { j.cor };
+        p.text(atual, rect(0.0, 0.0, w, h), estilo(size, 600, cor));
+        if j.duas {
+            let size = (12.0 * w / p.measure(depois, 12.0, 400).max(1.0)).clamp(9.6, 12.0);
+            p.text(depois, rect(0.0, LINHA, w, LINHA), estilo(size, 400, j.sutil));
         }
-    })
+    })?;
+    if aos_poucos {
+        c.acesa.paint(w, h, j.k, |p| p.text(atual, rect(0.0, 0.0, w, h), estilo(size, 600, j.cor)))?;
+    }
+    Ok(())
 }
 
 /// A capa redonda, com o furo no meio.

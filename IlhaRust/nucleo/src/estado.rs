@@ -207,6 +207,8 @@ pub enum Acao {
     CancelarTimer,
     /// Ir para um ponto da música.
     Progresso,
+    /// A capa: as cores dela em tudo, ou de volta ao normal.
+    Capa,
     AbrirCaptura,
     PastaDaCaptura,
     ExcluirCaptura,
@@ -249,6 +251,7 @@ pub fn botoes(v: Vista) -> Vec<(Rect, Acao)> {
                 (rect(w - 16.0 - 34.0, y + 2.0, 34.0, 34.0), Acao::Mixer),
                 (rect(16.0, y + 2.0, 34.0, 34.0), Acao::AbrirGaveta),
                 (rect(92.0, 14.0, w - 110.0, 62.0), Acao::Painel),
+                (rect(18.0, 16.0, 60.0, 60.0), Acao::Capa),
             ];
             if mic {
                 b.push((rect(w - 16.0 - 34.0 - 38.0, y + 2.0, 34.0, 34.0), Acao::Microfone));

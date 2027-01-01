@@ -365,6 +365,12 @@ internal sealed class WidgetPasta : Widget
     private static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid pasta, uint flags, IntPtr token, out IntPtr caminho);
 }
 
+/// <summary>Quem passa as fotos é o dock nativo (fotos.rs); aqui é só para constar no catálogo.</summary>
+internal sealed class WidgetFotos : Widget
+{
+    public override FrameworkElement Criar() => T("Fotos", 13);
+}
+
 internal sealed class WidgetLixeira : Widget
 {
     private TextBlock _itens = new();

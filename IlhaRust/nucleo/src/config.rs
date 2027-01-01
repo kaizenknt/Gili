@@ -66,6 +66,10 @@ pub struct Config {
     pub atualizar_sozinho: bool,
     /// Um programa que para de responder aparece na ilha, com o botão de fechar.
     pub avisar_travados: bool,
+    /// Enquanto toca, o dock, as barras e o papel de parede ficam na cor da capa.
+    pub musica_toma_conta: bool,
+    /// A letra acende conforme é cantada.
+    pub letra_por_palavra: bool,
     /// Caps Lock e Num Lock aparecem na ilha ao mudar.
     pub avisar_teclas: bool,
     /// Espaço no Explorador mostra o arquivo sem abrir.
@@ -168,6 +172,8 @@ impl Default for Config {
             silencio_ao_compartilhar: true,
             atualizar_sozinho: true,
             avisar_travados: true,
+            musica_toma_conta: false,
+            letra_por_palavra: true,
             avisar_teclas: true,
             ver_com_espaco: true,
             mostrar_codigos: true,
@@ -224,6 +230,8 @@ impl Config {
             silencio_ao_compartilhar: outra.silencio_ao_compartilhar,
             atualizar_sozinho: outra.atualizar_sozinho,
             avisar_travados: outra.avisar_travados,
+            musica_toma_conta: outra.musica_toma_conta,
+            letra_por_palavra: outra.letra_por_palavra,
             avisar_teclas: outra.avisar_teclas,
             ver_com_espaco: outra.ver_com_espaco,
             mostrar_codigos: outra.mostrar_codigos,

@@ -151,12 +151,17 @@ fn ceu(p: &Painter, a: Rect, minuto: u32, sol: (u32, u32)) {
 }
 /// `sobre`: o botão embaixo do mouse.
 /// `imagem`: a do programa, nos que mostram um.
-pub fn widget(p: &mut Painter, c: &CoresDoDock, q: &Quadro, sobre: Option<Botao>, imagem: Option<&Bitmap>) {
+/// `ladrilho`: a cor dele, se não é a do estilo. `pilha`: qual está à mostra, e de quantos.
+pub fn widget(p: &mut Painter, c: &CoresDoDock, q: &Quadro, sobre: Option<Botao>, imagem: Option<&Bitmap>, ladrilho: Option<Color>, pilha: (usize, usize)) {
     let area = p.area();
     let pequeno = area.w <= PECA + 0.5;
+    if let (Figura::Foto(_), Some(b)) = (&q.figura, imagem) {
+        p.image(b, area, 12.0, 1.0);
+        return marcas(p, pilha, Color::WHITE);
+    }
     match q.ceu {
         Some((minuto, sol)) => ceu(p, area, minuto, sol),
-        None => p.fill(area, 12.0, if q.aceso { c.destaque } else { c.ladrilho }),
+        None => p.fill(area, 12.0, if q.aceso { c.destaque } else { ladrilho.unwrap_or(c.ladrilho) }),
     }
     let no_escuro = q.aceso || q.ceu.is_some();
     let texto = if no_escuro { Color::WHITE } else { c.texto };
@@ -172,7 +177,7 @@ pub fn widget(p: &mut Painter, c: &CoresDoDock, q: &Quadro, sobre: Option<Botao>
         linhas(p, coluna, rect(i as f32 * w, 0.0, w, area.h), Align::Center, &cor);
     }
     let (fw, fh) = match &q.figura {
-        Figura::Nenhuma => (0.0, 0.0),
+        Figura::Nenhuma | Figura::Foto(_) => (0.0, 0.0),
         Figura::Icone(_, t) | Figura::Imagem(t, _) => (*t, *t),
         Figura::Anel(_, _, lado) | Figura::AnelComIcone(_, _, lado) => (*lado, *lado),
         Figura::Ponteiros(..) => (40.0, 40.0),
@@ -206,6 +211,19 @@ pub fn widget(p: &mut Painter, c: &CoresDoDock, q: &Quadro, sobre: Option<Botao>
         p.icon(*glifo, *r, r.w * 0.5, texto);
     }
     p.unclip();
+    marcas(p, pilha, texto);
+}
+/// Numa pilha, um risquinho para cada um na beirada direita: o mais forte é o que está à mostra.
+fn marcas(p: &Painter, (qual, quantos): (usize, usize), cor: Color) {
+    if quantos < 2 {
+        return;
+    }
+    let (a, n) = (p.area(), quantos.min(8));
+    let y = a.cy() - n as f32 * 2.5;
+    for i in 0..n {
+        let forca = if i == qual.min(n - 1) { 0.9 } else { 0.35 };
+        p.fill(rect(a.right() - 4.5, y + i as f32 * 5.0 + 0.75, 2.0, 3.5), 1.0, cor.alpha(forca));
+    }
 }
 fn altura(l: &Linha) -> f32 {
     (l.tamanho * 1.28).round()
@@ -221,7 +239,7 @@ fn linhas(p: &Painter, linhas: &[Linha], a: Rect, align: Align, cor: &dyn Fn(&Li
 fn figura(p: &Painter, c: &CoresDoDock, (f, imagem): (&Figura, Option<&Bitmap>), r: Rect, texto: Color) {
     let (x, y) = (r.cx(), r.cy());
     match f {
-        Figura::Nenhuma => {}
+        Figura::Nenhuma | Figura::Foto(_) => {}
         Figura::Icone(glifo, t) => p.icon(*glifo, r, *t, texto),
         Figura::Imagem(t, _) => match imagem {
             Some(b) => p.image_fit(b, r, 1.0),

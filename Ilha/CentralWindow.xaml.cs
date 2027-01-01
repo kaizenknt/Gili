@@ -279,6 +279,8 @@ public partial class CentralWindow : Window
         ChkAltTab.IsChecked = _cfg.AltTabProprio;
         ChkNotificacoes.IsChecked = _cfg.MostrarNotificacoes;
         ChkDisco.IsChecked = _cfg.DiscoGirando;
+        ChkTomaConta.IsChecked = _cfg.MusicaTomaConta;
+        ChkPalavra.IsChecked = _cfg.LetraPorPalavra;
         ChkCodigos.IsChecked = _cfg.MostrarCodigos;
         ChkTravados.IsChecked = _cfg.AvisarTravados;
         ChkTeclas.IsChecked = _cfg.AvisarTeclas;
@@ -365,6 +367,8 @@ public partial class CentralWindow : Window
         _cfg.AltTabProprio = ChkAltTab.IsChecked == true;
         _cfg.MostrarNotificacoes = ChkNotificacoes.IsChecked == true;
         _cfg.DiscoGirando = ChkDisco.IsChecked == true;
+        _cfg.MusicaTomaConta = ChkTomaConta.IsChecked == true;
+        _cfg.LetraPorPalavra = ChkPalavra.IsChecked == true;
         _cfg.MostrarCodigos = ChkCodigos.IsChecked == true;
         _cfg.AvisarTravados = ChkTravados.IsChecked == true;
         _cfg.AvisarTeclas = ChkTeclas.IsChecked == true;

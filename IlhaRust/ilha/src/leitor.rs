@@ -34,6 +34,8 @@ pub struct Leitor {
     cronometro: (u64, Option<Instant>),
     cidade: String,
     clima_em: Option<Instant>,
+    /// A pasta das fotos, a que está à mostra e de que tamanho ela precisa ser.
+    pub fotos: (String, String, u32),
     /// Quando perguntar de novo pelos jogos de graça, e o que se sabe.
     ofertas_em: Option<Instant>,
     pub ofertas: Ofertas,
@@ -52,6 +54,7 @@ impl Leitor {
             cronometro: (0, None),
             cidade: String::new(),
             clima_em: None,
+            fotos: Default::default(),
             ofertas_em: None,
             ofertas: Ofertas::default(),
             lidos: HashMap::new(),
@@ -119,6 +122,7 @@ impl Leitor {
                 }
                 self.trafego = Some((r, e, Instant::now()));
             }
+            "fotos" => self.outra_foto(),
             "internet" => vigias::reler_rede(), // a resposta chega por Evento::Rede
             "bateria" => self.l.bateria = vigias::bateria(),
             "mundo" => self.ler_mundo(),
@@ -210,6 +214,12 @@ impl Leitor {
         self.l.nota = primeira.unwrap_or_default().chars().take(80).collect();
     }
 
+    pub fn outra_foto(&self) {
+        let (pasta, atual, lado) = self.fotos.clone();
+        if lado > 0 {
+            crate::fotos::proxima(pasta, atual, lado);
+        }
+    }
     fn ler_mundo(&mut self) {
         const NOMES: [&str; 3] = ["Eastern Standard Time", "GMT Standard Time", "Tokyo Standard Time"];
         let fusos = self.fusos.get_or_insert_with(|| {

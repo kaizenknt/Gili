@@ -91,9 +91,12 @@ enum Conteudo {
     },
     Widget {
         quadro: Quadro,
-        largura: f32,
+        medida: (f32, f32),
         sobre: Option<Botao>,
         com_icone: bool,
+        /// A aparência dele, e qual da pilha está à mostra.
+        visual: String,
+        pilha: (usize, usize),
     },
 }
 
@@ -131,8 +134,8 @@ struct Arrasto {
     pega: (i32, i32),
     /// Se largar agora, fica solto na tela.
     fora: bool,
-    /// O fixado em que vai entrar, se largar agora.
-    junto: Option<usize>,
+    /// O fixado ou o widget em que vai entrar, se largar agora.
+    junto: Option<Peca>,
 }
 
 pub struct Dock {
@@ -194,6 +197,9 @@ pub struct Dock {
     sumidos: Vec<String>,
     /// Somem em tela cheia, cada um no monitor em que está.
     somem: bool,
+    /// A última vez que a roda trocou o widget de uma pilha.
+    virou: Option<Instant>,
+    serie_da_foto: u32,
 }
 
 thread_local!(static DENTRO: Cell<bool> = const { Cell::new(false) });
@@ -380,6 +386,24 @@ fn por_disco(gfx: &Rc<Gfx>, em: &Layer, disco: &mut Option<DiscoBotao>, q: &Cont
     }
 }
 
+/// Outra foto, ou outro widget da pilha: aparece aos poucos, em vez de trocar de repente.
+fn revelar(em: &Layer, antes: Option<&Conteudo>, novo: &Conteudo) -> Result<()> {
+    let (Some(Conteudo::Widget { quadro: a, pilha: p, .. }), Conteudo::Widget { quadro: b, pilha: q, .. }) = (antes, novo) else {
+        return Ok(());
+    };
+    let outra_foto = a.figura != b.figura && matches!((&a.figura, &b.figura), (Figura::Foto(_), Figura::Foto(_)));
+    if !outra_foto && p == q {
+        return Ok(());
+    }
+    fade(
+        &em.visual,
+        Some(if outra_foto { 0.2 } else { 0.0 }),
+        1.0,
+        Duration::from_millis(if outra_foto { 500 } else { 200 }),
+        Duration::ZERO,
+    )
+}
+
 impl Dock {
     pub fn novo(gfx: &Rc<Gfx>, tela: Tela, forma: Forma, dados: Dados, cores: CoresDoDock, transparente: bool) -> Result<Dock> {
         let c = &gfx.compositor;
@@ -448,6 +472,8 @@ impl Dock {
             na_tela: vec![],
             somem: true,
             sumidos: vec![],
+            virou: None,
+            serie_da_foto: 0,
         };
         d.vestir()?;
         d.leitor.cidade(&d.dados.widget_cidade);
@@ -474,9 +500,14 @@ impl Dock {
     /// A configuração ou o tema mudou.
     pub fn configurar(&mut self, forma: Forma, dados: Dados, cores: CoresDoDock, transparente: bool) -> Result<()> {
         let nova_cara = (forma, cores, transparente) != (self.forma, self.cores, self.transparente);
+        let so_as_cores = (forma, cores.claro, transparente) == (self.forma, self.cores.claro, self.transparente);
         (self.forma, self.cores, self.transparente) = (forma, cores, transparente);
         if nova_cara {
-            self.vestir()?;
+            if so_as_cores {
+                self.recolorir()?;
+            } else {
+                self.vestir()?;
+            }
             self.repintar();
         }
         let novos = dados != self.dados;
@@ -504,20 +535,34 @@ impl Dock {
     }
     /// O vidro do fundo e o dos widgets soltos, na cor do estilo.
     fn vestir(&mut self) -> Result<()> {
-        let roupa = self.roupa()?;
-        for s in &mut self.na_tela {
-            s.vestir(&roupa)?;
+        for n in 0..self.na_tela.len() {
+            let roupa = self.roupa(&self.na_tela[n].visual)?;
+            self.na_tela[n].vestir(&roupa)?;
         }
+        let roupa = self.roupa("")?;
         self.vidro.style(&roupa.0, &roupa.1)
     }
-    fn roupa(&self) -> Result<(GlassStyle, Palette)> {
-        let c = &self.cores;
+    /// Os mesmos vidros, mudando de cor aos poucos.
+    fn recolorir(&mut self) -> Result<()> {
+        for n in 0..self.na_tela.len() {
+            let tinta = self.tinta(&self.na_tela[n].visual).0;
+            self.na_tela[n].recolorir(&tinta)?;
+        }
+        self.vidro.recolor(&self.tinta("").0, crate::tinta::TROCA)
+    }
+    /// As cores do vidro, e se ele é claro. `visual`: a aparência de um widget solto.
+    fn tinta(&self, visual: &str) -> (Palette, bool) {
+        let c = cores_do_widget(&self.cores, visual).map_or(self.cores, |c| c.0);
         let mut p = Palette::new(!c.claro, c.destaque, 0.5);
         p.tint = (c.fundo, c.fundo);
         p.solid = c.fundo.alpha(1.0);
         p.rim = if self.recebendo { c.texto } else { c.borda };
+        (p, c.claro)
+    }
+    fn roupa(&self, visual: &str) -> Result<(GlassStyle, Palette)> {
+        let (p, claro) = self.tinta(visual);
         let fundo = if self.transparente { Backdrop::Live } else { Backdrop::Solid };
-        let forca = if c.claro { 0.45 } else { 0.7 };
+        let forca = if claro { 0.45 } else { 0.7 };
         Ok((GlassStyle::new(&self.gfx, fundo, self.tela.escala, forca)?, p))
     }
     fn repintar(&mut self) {
@@ -528,6 +573,14 @@ impl Dock {
     /// Tipo e tamanho de cada widget.
     fn widgets(&self) -> Vec<(String, String)> {
         self.dados.dock_widgets.iter().map(|w| (w.tipo.clone(), self.tamanho_de(w).into())).collect()
+    }
+    /// Os que contam o tempo não param, nem escondidos embaixo de outro numa pilha.
+    fn sempre(&self) -> Vec<(String, String)> {
+        let todos = self.dados.dock_widgets.iter().flat_map(|w| w.outros.iter().chain([&w.tipo]));
+        todos
+            .filter(|t| matches!(t.as_str(), "tempo" | "pomodoro"))
+            .map(|t| (t.clone(), "P".into()))
+            .collect()
     }
     /// No dock em pé só cabem os pequenos.
     fn tamanho_de<'a>(&self, w: &'a WidgetDock) -> &'a str {
@@ -711,7 +764,7 @@ impl Dock {
     }
     fn agendar(&self) {
         let vistos = self.leitor.proximo(&self.a_mostra(), true);
-        let sempre = self.leitor.proximo(&self.widgets(), false);
+        let sempre = self.leitor.proximo(&self.sempre(), false);
         match vistos.into_iter().chain(sempre).min() {
             Some(ms) => self.alarme(RELOGIO, ms),
             None => self.desligar(RELOGIO),
@@ -752,7 +805,7 @@ impl Dock {
                     Peca::Separador => "risco".into(),
                     Peca::Iniciar => "iniciar".into(),
                     Peca::Bandeja => "bandeja".into(),
-                    Peca::Widget(i) => format!("widget {}", d.dock_widgets[i].tipo),
+                    Peca::Widget(i) => format!("widget {}", d.dock_widgets[i].raiz()),
                     Peca::Fixado(i) => format!("app {} {}", d.dock_fixados[i].caminho.to_lowercase(), d.dock_fixados[i].argumentos),
                     Peca::Aberto(i) => format!("app {} ", soltos[i].to_lowercase()),
                     Peca::Loja(i) => format!("loja {}", loja[i].h),
@@ -846,13 +899,17 @@ impl Dock {
             .into_iter()
             .filter(|(_, w)| w.solto() && nome_do_widget(&w.tipo).is_some() && !self.sumidos.contains(&w.tipo))
         {
-            let n = vistas.entry(w.tipo.clone()).and_modify(|n| *n += 1).or_insert(0);
-            let chave = format!("solto {}#{n}", w.tipo);
+            let n = vistas.entry(w.raiz().to_string()).and_modify(|n| *n += 1).or_insert(0);
+            let chave = format!("solto {}#{n}", w.raiz());
             let mut s = match antigos.iter().position(|s| s.chave == chave) {
                 Some(p) => antigos.swap_remove(p),
-                None => Solto::novo(&self.gfx, chave, i, &self.roupa()?)?,
+                None => Solto::novo(&self.gfx, chave, i, w.visual.clone(), &self.roupa(&w.visual)?)?,
             };
             s.qual = i;
+            if s.visual != w.visual {
+                s.visual = w.visual.clone();
+                s.vestir(&self.roupa(&w.visual)?)?;
+            }
             let sem_lugar = (w.x, w.y) == (0, 0);
             let (tela, area) = if sem_lugar {
                 let a = self.tela.area;
@@ -871,17 +928,42 @@ impl Dock {
             };
             // O monitor pode ter mudado de tamanho, ou nem existir mais
             let (x, y) = encaixar((x, y, lw, lh), [tela.area; 2], &[], 0, 0);
-            s.medir((lw, lh), k, BORDA_DO_SOLTO, self.forma.raio)?;
+            s.medir((lw, lh), k, borda_do_solto(&w.tipo), self.forma.raio)?;
             s.por(x, y);
             self.na_tela.push(s);
         }
         self.mostrar_soltos();
+        self.medir_fotos();
         Ok(())
+    }
+    /// De que tamanho a foto precisa ser para o maior dos widgets que a mostram.
+    fn medir_fotos(&mut self) {
+        let em_pe = self.forma.lado.em_pe();
+        let um = |w: &WidgetDock| {
+            let (lw, lh) = medidas_do_widget("fotos", &w.tamanho, em_pe, w.solto());
+            // A foto cabe neste lado inteira, e o que sobra dela ainda cobre o widget
+            (lw.max(lh) * self.k.max(self.tela.escala * self.dados.fator()) * 1.34) as u32
+        };
+        let lado = self.dados.dock_widgets.iter().filter(|w| w.tipo == "fotos").map(um).max().unwrap_or(0);
+        let (pasta, _, antes) = &self.leitor.fotos;
+        let outra = *pasta != self.dados.fotos_pasta;
+        let nova = lado > 0 && (lado > *antes || outra);
+        if outra {
+            self.leitor.fotos.1.clear();
+        }
+        (self.leitor.fotos.0, self.leitor.fotos.2) = (self.dados.fotos_pasta.clone(), lado);
+        if lado == 0 && self.fotos.remove("fotos").is_some() {
+            self.leitor.l.foto = None; // ninguém mostra: sai da memória
+        }
+        if nova {
+            self.leitor.outra_foto();
+        }
     }
     /// O tamanho da janela de um widget solto, em pixels.
     fn medida_do_solto(&self, w: &WidgetDock, k: f32) -> (i32, i32) {
-        let largura = largura_do_widget(&w.tamanho, false) + BORDA_DO_SOLTO * 2.0;
-        ((largura * k).round() as i32, (ESPESSURA * k).round() as i32)
+        let (lw, lh) = medidas_do_widget(&w.tipo, &w.tamanho, false, true);
+        let borda = borda_do_solto(&w.tipo) * 2.0;
+        (((lw + borda) * k).round() as i32, ((lh + borda) * k).round() as i32)
     }
     /// O canto da peça na janela, em pixels.
     fn lugar_de(&self, v: &Vaga, f: &Faixa) -> (f32, f32) {
@@ -930,14 +1012,21 @@ impl Dock {
             Peca::Widget(i) => {
                 let w = &self.dados.dock_widgets[*i];
                 let tamanho = self.tamanho_de(w);
-                let largura = largura_do_widget(tamanho, self.forma.lado.em_pe() && !w.solto());
+                let medida = medidas_do_widget(&w.tipo, tamanho, self.forma.lado.em_pe() && !w.solto(), w.solto());
+                let (visual, pilha) = (w.visual.clone(), w.na_pilha());
                 let (quadro, tipo) = (quadro(&w.tipo, tamanho, &self.leitor.l), w.tipo.clone());
-                let com_icone = matches!(quadro.figura, Figura::Imagem(..)) && self.fotografar(&tipo);
+                let com_icone = match quadro.figura {
+                    Figura::Imagem(..) => self.fotografar(&tipo),
+                    Figura::Foto(_) => true,
+                    _ => false,
+                };
                 Conteudo::Widget {
                     quadro,
-                    largura,
+                    medida,
                     sobre,
                     com_icone,
+                    visual,
+                    pilha,
                 }
             }
             Peca::Loja(i) => {
@@ -977,7 +1066,7 @@ impl Dock {
                             (f.caminho, com_icone, glifo.unwrap_or('\u{E737}'))
                         })
                         .collect(),
-                    recebendo: self.arrasto.as_ref().is_some_and(|a| a.junto == Some(*i)),
+                    recebendo: self.arrasto.as_ref().is_some_and(|a| a.junto == Some(Peca::Fixado(*i))),
                 }
             }
             Peca::Fixado(_) | Peca::Aberto(_) => {
@@ -1118,6 +1207,7 @@ impl Dock {
                 self.pintar(&v.peca, &chave, &novo)?;
                 if let Some(i) = self.itens.get_mut(&chave) {
                     por_disco(&self.gfx, &i.desenho, &mut i.disco, &novo, &self.capa, self.k)?;
+                    revelar(&i.desenho, i.pintado.as_ref(), &novo)?;
                     i.pintado = Some(novo);
                 }
             }
@@ -1151,6 +1241,7 @@ impl Dock {
                 self.desenhar(&s.desenho, &p, &novo, s.k)?;
                 let s = &mut self.na_tela[n];
                 por_disco(&self.gfx, &s.desenho, &mut s.disco, &novo, &self.capa, s.k)?;
+                revelar(&s.desenho, s.pintado.as_ref(), &novo)?;
                 s.pintado = Some(novo);
             }
         }
@@ -1165,7 +1256,7 @@ impl Dock {
             return risco.SetBrush(&self.gfx.compositor.CreateColorBrushWithColor(ui_color(c.texto.alpha(0.25)))?);
         }
         self.desenhar(&i.desenho, p, q, k)?;
-        let (w, h) = (self.largura_de(q) * k, PECA * k);
+        let (w, h) = (self.medida_de(q).0 * k, PECA * k);
         // Cresce a partir do lado da borda da tela
         let centro = match lado {
             Lado::Embaixo => v3(w / 2.0, h),
@@ -1192,15 +1283,16 @@ impl Dock {
         }
         Ok(())
     }
-    fn largura_de(&self, q: &Conteudo) -> f32 {
+    fn medida_de(&self, q: &Conteudo) -> (f32, f32) {
         match q {
-            Conteudo::Widget { largura, .. } => *largura,
-            _ => PECA,
+            Conteudo::Widget { medida, .. } => *medida,
+            _ => (PECA, PECA),
         }
     }
     fn desenhar(&self, em: &Layer, p: &Peca, q: &Conteudo, escala: f32) -> Result<()> {
         let c = &self.cores;
-        em.paint(self.largura_de(q), PECA, escala, |t| match q {
+        let (w, h) = self.medida_de(q);
+        em.paint(w, h, escala, |t| match q {
             Conteudo::Separador => {}
             Conteudo::Iniciar => ladrilho::iniciar(t, c),
             Conteudo::Bandeja => ladrilho::bandeja(t, c),
@@ -1228,14 +1320,21 @@ impl Dock {
                 }
                 ladrilho::selo(t, *selo, foto.as_deref());
             }
-            Conteudo::Widget { quadro, sobre, .. } => {
+            Conteudo::Widget {
+                quadro, sobre, visual, pilha, ..
+            } => {
                 let tipo = match p {
                     Peca::Widget(i) => self.dados.dock_widgets[*i].tipo.as_str(),
                     _ => "",
                 };
                 let foto = self.fotos.get(tipo).and_then(|f| f.1.clone());
                 let foto = foto.or_else(|| self.icones.get(de_endereco(tipo)?.0)?.clone());
-                ladrilho::widget(t, c, quadro, *sobre, foto.as_deref())
+                let proprias = cores_do_widget(c, visual);
+                let solto = matches!(p, Peca::Widget(i) if self.dados.dock_widgets[*i].solto());
+                // Solto na tela, a cor já está no vidro
+                let fundo = proprias.map(|p| if solto { p.1.alpha(0.0) } else { p.1 });
+                let c = proprias.map_or(*c, |p| p.0);
+                ladrilho::widget(t, &c, quadro, *sobre, foto.as_deref(), fundo, *pilha)
             }
         })
     }
@@ -1626,7 +1725,11 @@ impl Dock {
             }
             NoDock::Roda(x, y, quanto) => match self.peca_em(x, y).map(|a| (&a.0.peca, a.1.clone())) {
                 Some((Peca::Widget(i), _)) => {
-                    if self.dados.dock_widgets[*i].tipo == "volume" {
+                    let i = *i;
+                    if !self.dados.dock_widgets[i].outros.is_empty() {
+                        return self.virar(i, quanto < 0);
+                    }
+                    if self.dados.dock_widgets[i].tipo == "volume" {
                         som::mudar(quanto as f32 / 120.0 * 0.04);
                     }
                 }
@@ -1652,7 +1755,7 @@ impl Dock {
             NoDock::Alarme(RELOGIO) => {
                 // Os escondidos não são lidos, menos os que contam o tempo
                 let mut quais = self.a_mostra();
-                quais.extend(self.widgets().into_iter().filter(|w| matches!(w.0.as_str(), "tempo" | "pomodoro")));
+                quais.extend(self.sempre());
                 self.leitor.ler(&quais, false);
                 // Só o que depende da hora: os ícones dos programas têm os avisos deles
                 self.atualizar_so(|p| matches!(p, Peca::Widget(_)))?;
@@ -1747,6 +1850,14 @@ impl Dock {
                 self.leitor.chegaram_ofertas(o);
                 self.atualizar()?;
             }
+            NoDock::Foto(arquivo, c) => {
+                self.serie_da_foto += 1;
+                let b = Bitmap::new(c.w, c.h, c.pixels);
+                self.fotos.insert("fotos".into(), (self.serie_da_foto, Some(b)));
+                self.leitor.fotos.1 = arquivo;
+                self.leitor.l.foto = Some(self.serie_da_foto);
+                self.atualizar()?;
+            }
             NoDock::Ar(e) => {
                 self.leitor.l.ar = e;
                 self.atualizar()?;
@@ -1754,6 +1865,19 @@ impl Dock {
             NoDock::Solto(h, e) => self.no_solto(h, e)?,
         }
         Ok(())
+    }
+    /// Mostra outro widget da pilha. Uma girada forte da roda chega em pedaços: um por vez.
+    fn virar(&mut self, i: usize, frente: bool) -> Result<()> {
+        if self.virou.is_some_and(|v| v.elapsed() < Duration::from_millis(160)) {
+            return Ok(());
+        }
+        self.virou = Some(Instant::now());
+        self.passar(None)?;
+        self.mudar(|d| {
+            if let Some(w) = d.dock_widgets.get_mut(i) {
+                w.girar(frente);
+            }
+        })
     }
     /// O mouse num widget solto.
     fn no_solto(&mut self, h: isize, e: NoSolto) -> Result<()> {
@@ -1774,7 +1898,7 @@ impl Dock {
         let Some(tipo) = self.dados.dock_widgets.get(i).map(|w| w.tipo.clone()) else {
             return Ok(());
         };
-        let botao = |x: i32, y: i32| self.botao_do_widget(i, (x as f32 / k - BORDA_DO_SOLTO, y as f32 / k - BORDA_DO_SOLTO));
+        let botao = |x: i32, y: i32| self.botao_do_widget(i, (x as f32 / k - borda_do_solto(&tipo), y as f32 / k - borda_do_solto(&tipo)));
         match e {
             NoSolto::MouseMexeu(x, y) => {
                 if self
@@ -1833,6 +1957,9 @@ impl Dock {
                 self.menu_do_widget(i)
             }
             NoSolto::Roda(quanto) => {
+                if !self.dados.dock_widgets[i].outros.is_empty() {
+                    return self.virar(i, quanto < 0);
+                }
                 if tipo == "volume" {
                     som::mudar(quanto as f32 / 120.0 * 0.04);
                 }
@@ -1999,17 +2126,18 @@ impl Dock {
         let saindo = fora && self.arrasto.as_ref().is_some_and(|a| a.solto.is_none());
         if saindo {
             // Saiu do dock agora: ganha a janela dele, e a peça some de lá
-            let mut s = Solto::novo(&self.gfx, format!("solto {}#0", w.tipo), i, &self.roupa()?)?;
+            let mut s = Solto::novo(&self.gfx, format!("solto {}#0", w.raiz()), i, w.visual.clone(), &self.roupa(&w.visual)?)?;
             let k = self.tela.escala * self.dados.fator();
-            s.medir(self.medida_do_solto(&w, k), k, BORDA_DO_SOLTO, self.forma.raio)?;
+            s.medir(self.medida_do_solto(&w, k), k, borda_do_solto(&w.tipo), self.forma.raio)?;
             let q = {
-                let largura = largura_do_widget(&w.tamanho, false);
                 let com_icone = self.fotos.get(&w.tipo).is_some_and(|f| f.1.is_some());
                 Conteudo::Widget {
                     quadro: quadro(&w.tipo, &w.tamanho, &self.leitor.l),
-                    largura,
+                    medida: medidas_do_widget(&w.tipo, &w.tamanho, false, true),
                     sobre: None,
                     com_icone,
+                    visual: w.visual.clone(),
+                    pilha: w.na_pilha(),
                 }
             };
             self.desenhar(&s.desenho, &Peca::Widget(i), &q, k)?;
@@ -2068,12 +2196,11 @@ impl Dock {
         if let Some(i) = self.itens.get(&a.chave) {
             glide(&i.caixa, a.origem.0 + dx as f32, a.origem.1 + dy as f32, None)?;
         }
-        let em_cima = |j: usize| self.vagas.iter().any(|(v, _)| v.peca == Peca::Fixado(j) && u_em(u, v));
-        if a.junto.is_some_and(em_cima) {
+        if a.junto.as_ref().is_some_and(|j| self.esta_em(j, u, na_tela)) {
             return Ok(()); // continua em cima do mesmo: vai entrar nele
         }
-        // Parado um instante em cima de outro app, os dois podem virar uma pasta
-        if matches!(a.peca, Peca::Fixado(_)) {
+        // Parado um instante em cima de outro, os dois apps podem virar uma pasta, e os dois widgets, uma pilha
+        if matches!(a.peca, Peca::Fixado(_) | Peca::Widget(_)) {
             self.alarme(JUNTAR, PARADO);
         }
         self.apontar(None)?;
@@ -2094,6 +2221,16 @@ impl Dock {
             _ => {}
         }
         self.reservar(novo)
+    }
+    /// O mouse está em cima desta peça, no dock ou solta na tela?
+    fn esta_em(&self, p: &Peca, u: f32, (mx, my): (i32, i32)) -> bool {
+        match p {
+            Peca::Widget(i) if self.dados.dock_widgets.get(*i).is_some_and(|w| w.solto()) => self.na_tela.iter().filter(|s| s.qual == *i && s.visivel()).any(|s| {
+                let (x, y, w, h) = s.lugar();
+                mx >= x && mx < x + w && my >= y && my < y + h
+            }),
+            _ => self.vagas.iter().any(|(v, _)| v.peca == *p && u_em(u, v)),
+        }
     }
     fn faixa_para(&self, w: f32, h: f32, total: f32) -> Faixa {
         let f = Faixa::nova(self.forma.lado, w, h, total);
@@ -2126,6 +2263,18 @@ impl Dock {
         let (mx, my) = mouse();
         let (x, y) = ((mx - self.canto.0) as f32 / self.k, (my - self.canto.1) as f32 / self.k);
         let (u, d) = self.faixa.ponto(x, y);
+        if let Some((Peca::Widget(de), fora)) = self.arrasto.as_ref().map(|a| (a.peca.clone(), a.fora)) {
+            let l = &self.dados.dock_widgets;
+            let serve = |j: &usize| *j != de && l[*j].solto() == fora && l[*j].empilhavel() && l[de].empilhavel();
+            let alvo = (0..l.len()).filter(serve).map(Peca::Widget).find(|p| self.esta_em(p, u, (mx, my)));
+            if alvo.is_some() {
+                if !fora {
+                    self.reservar(self.dados.clone())?;
+                }
+                self.apontar(alvo)?;
+            }
+            return Ok(());
+        }
         let Some(Peca::Fixado(de)) = self.arrasto.as_ref().map(|a| a.peca.clone()) else {
             return Ok(());
         };
@@ -2133,7 +2282,7 @@ impl Dock {
             return Ok(());
         }
         let alvo = self.vagas.iter().find_map(|(v, _)| match v.peca {
-            Peca::Fixado(j) if j != de && u_em(u, v) => Some(j),
+            Peca::Fixado(j) if j != de && u_em(u, v) => Some(Peca::Fixado(j)),
             _ => None,
         });
         if alvo.is_some() {
@@ -2143,14 +2292,20 @@ impl Dock {
         Ok(())
     }
     /// Troca o fixado que vai receber o que está na mão.
-    fn apontar(&mut self, alvo: Option<usize>) -> Result<()> {
+    fn apontar(&mut self, alvo: Option<Peca>) -> Result<()> {
         let Some(a) = &mut self.arrasto else { return Ok(()) };
-        let antes = std::mem::replace(&mut a.junto, alvo);
+        let antes = std::mem::replace(&mut a.junto, alvo.clone());
         if antes == alvo {
             return Ok(());
         }
         for (qual, tamanho) in [(antes, 1.0), (alvo, 1.22)] {
-            let chave = self.vagas.iter().find(|v| qual.is_some_and(|q| v.0.peca == Peca::Fixado(q))).map(|v| v.1.clone());
+            if let Some(Peca::Widget(i)) = qual {
+                if let Some(s) = self.na_tela.iter().find(|s| s.qual == i) {
+                    s.erguer(tamanho > 1.0)?;
+                    continue;
+                }
+            }
+            let chave = self.vagas.iter().find(|v| qual.as_ref().is_some_and(|q| v.0.peca == *q)).map(|v| v.1.clone());
             if let Some(i) = chave.and_then(|c| self.itens.get(&c)) {
                 scale(&i.pulo, None, tamanho, Some(Spring::new(26.0, 0.7)), Duration::ZERO)?;
             }
@@ -2179,12 +2334,20 @@ impl Dock {
     }
     fn soltar(&mut self) -> Result<()> {
         self.desligar(JUNTAR);
-        let junto = self.arrasto.as_ref().and_then(|a| a.junto);
+        let junto = self.arrasto.as_ref().and_then(|a| a.junto.clone());
         self.apontar(None)?;
         let Some(mut a) = self.arrasto.take() else { return Ok(()) };
-        if let (Peca::Fixado(de), Some(alvo)) = (&a.peca, junto) {
-            a.novo = self.dados.clone();
-            a.novo.juntar(*de, alvo);
+        match (&a.peca, junto) {
+            (Peca::Fixado(de), Some(Peca::Fixado(alvo))) => {
+                a.novo = self.dados.clone();
+                a.novo.juntar(*de, alvo);
+            }
+            (Peca::Widget(de), Some(Peca::Widget(alvo))) => {
+                a.novo = self.dados.clone();
+                empilhar(&mut a.novo.dock_widgets, *de, alvo);
+                (a.solto, a.fora) = (None, false); // a janela dele some: agora está na do outro
+            }
+            _ => {}
         }
         if !a.fora {
             self.largar(&a.chave)?;
@@ -2418,6 +2581,8 @@ impl Dock {
             "clima" => util::pedir(Comando::Clima),
             "gratis" => self.menu_das_ofertas(),
             "ar" => util::pedir(Comando::Ar),
+            "fotos" if self.leitor.fotos.1.is_empty() => crate::fotos::escolher_pasta(),
+            "fotos" => util::executar(&self.leitor.fotos.1, "", false),
             t => match (recepcao::procurar(t), de_endereco(t)) {
                 (Some(m), _) => recepcao::abrir(m, mouse()),
                 (None, Some((programa, _))) => util::executar(programa, "", false),
@@ -2618,6 +2783,24 @@ impl Dock {
             let opcoes = tamanhos.iter().enumerate().map(|(n, t)| Item::Texto(10 + n, t.1.into(), w.tamanho == t.0));
             itens.push(Item::Grupo("Tamanho", opcoes.collect()));
         }
+        if w.tipo == "fotos" {
+            itens.extend([Item::Opcao(23, "Próxima foto", true), Item::Opcao(24, "Escolher a pasta...", true)]);
+        }
+        let caras = VISUAIS.iter().enumerate().map(|(n, v)| Item::Texto(30 + n, v.1.into(), w.visual == v.0));
+        itens.push(Item::Grupo("Aparência", caras.collect()));
+        if w.empilhavel() {
+            let outros = self.dados.dock_widgets.iter().enumerate().filter(|(j, o)| *j != i && o.empilhavel());
+            let mut pilha: Vec<Item> = outros
+                .map(|(j, o)| Item::Texto(60 + j, nome_do_widget(&o.tipo).unwrap_or_default().into(), false))
+                .collect();
+            if !w.outros.is_empty() {
+                pilha.insert(0, Item::Opcao(8, "Tirar este da pilha", true));
+                pilha.insert(1, Item::Linha);
+            }
+            if !pilha.is_empty() {
+                itens.push(Item::Grupo("Empilhar com", pilha));
+            }
+        }
         let (antes, depois) = (vizinho(&self.dados.dock_widgets, i, false), vizinho(&self.dados.dock_widgets, i, true));
         let grupo = w.grupo();
         itens.push(Item::Chave(7, "Sempre à mostra, fora do dock", w.solto()));
@@ -2668,7 +2851,7 @@ impl Dock {
                 }
             }),
             5 => self.mudar(|d| {
-                if vale(d) {
+                if vale(d) && !d.dock_widgets[i].tirar_da_pilha() {
                     d.dock_widgets.remove(i);
                 }
             }),
@@ -2676,6 +2859,29 @@ impl Dock {
                 util::pedir(Comando::CentralWidgets);
                 Ok(())
             }
+            8 => self.mudar(|d| {
+                if vale(d) {
+                    separar(&mut d.dock_widgets, i);
+                }
+            }),
+            23 => {
+                self.leitor.outra_foto();
+                Ok(())
+            }
+            24 => {
+                crate::fotos::escolher_pasta();
+                Ok(())
+            }
+            n if (30..30 + VISUAIS.len()).contains(&n) => self.mudar(|d| {
+                if vale(d) {
+                    d.dock_widgets[i].visual = VISUAIS[n - 30].0.into();
+                }
+            }),
+            n if n >= 60 => self.mudar(|d| {
+                if vale(d) {
+                    empilhar(&mut d.dock_widgets, n - 60, i);
+                }
+            }),
             n @ 10..=12 => self.mudar(|d| {
                 if vale(d) {
                     d.dock_widgets[i].tamanho = ["P", "M", "G"][n - 10].into();

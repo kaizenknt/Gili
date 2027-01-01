@@ -264,7 +264,7 @@ unsafe fn data(t: &FILETIME) -> String {
     }
     format!("Modificado em {:02}/{:02}/{} às {:02}:{:02}", l.wDay, l.wMonth, l.wYear, l.wHour, l.wMinute)
 }
-unsafe fn imagem(nome: &HSTRING, cabe: (u32, u32)) -> Result<Capa> {
+pub unsafe fn imagem(nome: &HSTRING, cabe: (u32, u32)) -> Result<Capa> {
     let fabrica = icones::fabrica()?;
     let d = fabrica.CreateDecoderFromFilename(nome, None, GENERIC_READ, WICDecodeMetadataCacheOnDemand)?;
     // Um .ico guarda vários tamanhos: vale o maior

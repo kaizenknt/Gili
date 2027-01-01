@@ -74,6 +74,8 @@ pub struct Solto<C> {
     pub chave: String,
     /// Qual da lista de widgets.
     pub qual: usize,
+    /// A aparência dele (`nucleo::dock::VISUAIS`), e se o vidro já está com ela.
+    pub visual: String,
     /// Canto e tamanho na tela, em pixels, e quantos pixels tem uma unidade do dock.
     lugar: (i32, i32, i32, i32),
     pub k: f32,
@@ -84,7 +86,7 @@ pub struct Solto<C> {
 }
 impl<C> Solto<C> {
     /// Nasce escondido.
-    pub fn novo(gfx: &Rc<Gfx>, chave: String, qual: usize, roupa: &(GlassStyle, Palette)) -> Result<Solto<C>> {
+    pub fn novo(gfx: &Rc<Gfx>, chave: String, qual: usize, visual: String, roupa: &(GlassStyle, Palette)) -> Result<Solto<C>> {
         unsafe {
             let instancia = GetModuleHandleW(None)?;
             let classe = w!("Ilha.Solto");
@@ -123,6 +125,7 @@ impl<C> Solto<C> {
                 disco: None,
                 chave,
                 qual,
+                visual,
                 lugar: (0, 0, 1, 1),
                 k: 0.0,
                 raio: 0.0,
@@ -134,6 +137,11 @@ impl<C> Solto<C> {
     pub fn vestir(&mut self, roupa: &(GlassStyle, Palette)) -> Result<()> {
         self.pintado = None;
         self.vidro.style(&roupa.0, &roupa.1)
+    }
+    /// As mesmas roupas em outra cor.
+    pub fn recolorir(&mut self, p: &Palette) -> Result<()> {
+        self.pintado = None;
+        self.vidro.recolor(p, crate::tinta::TROCA)
     }
     pub fn lugar(&self) -> (i32, i32, i32, i32) {
         self.lugar

@@ -470,6 +470,7 @@ mod testes {
         claro: false,
         destaque: None,
         transparencia: true,
+        musica: None,
     };
     fn apps(n: usize) -> Vec<App> {
         (0..n).map(|i| App::novo(format!("App {i}"), "x")).collect()

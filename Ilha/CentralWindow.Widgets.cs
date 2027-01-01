@@ -106,6 +106,7 @@ public partial class CentralWindow
             int indice = i;
             var dados = atuais[i];
             string nome = CatalogoDeWidgets.Obter(dados.Tipo)?.Nome ?? NomeDoPrograma(dados.Tipo);
+            if (dados.Outros.Count > 0) nome += $" e mais {dados.Outros.Count}"; // uma pilha
             var linha = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
 
             var remover = BotaoPequeno("✕", () => MudarWidgetsDoDock(l => { if (indice < l.Count) l.RemoveAt(indice); }));

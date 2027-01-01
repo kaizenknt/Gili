@@ -346,6 +346,12 @@ Só se lê de quem é e quando chegou, nunca o texto. A cada 1,5 s uma pergunta 
 
 **Caps Lock e Num Lock (v99):** o mesmo gancho avisa ao soltar a tecla (`Evento::Trava`, `Aviso::Tecla`); a chave é `AvisarTeclas`.
 
+**Cor da música em tudo (v100):** `MusicaTomaConta`. A cor da capa entra em `Sistema.musica`, e `nucleo::cores` faz dela um fundo bem escuro ou bem claro e um destaque que sempre se lê. `App::tomar_conta` recolore o que já existe (`Glass::recolor`), sem refazer janela. O tom no papel de parede é `tinta.rs`: uma janela por monitor só com uma cor, sem imagem. O relógio da tela, o rastro e as animações ficam na cor de sempre.
+
+**Letra palavra por palavra (v100):** `nucleo::letra::ritmo` diz quando cada parte da linha é cantada; sem o tempo de cada palavra, é aproximado. Quem descobre a linha acesa é o compositor (`vivo::Camada`), sem alarme.
+
+**Pilhas, aparência e fotos (v100):** em `DockWidgets`, `Outros` são os que dividem o lugar e `Visual` é a aparência (`nucleo::dock::VISUAIS`). Só o que está à mostra é lido, menos o tempo de tela e o pomodoro. Ícones de programas não entram em pilha. As fotos (`fotos.rs`) passam a cada 20 s, uma na memória por vez, de `FotosPasta` (vazio: Imagens) e de até três níveis de pastas dentro dela; as que estão só na nuvem são puladas.
+
 **Iniciar da Ilha:** em grade, com a busca em cima, atalhos e desligar embaixo. No automático abre em cima do botão Iniciar do dock, segue a barra do Windows ou, na Ilha total, sai da ilha. O lugar muda pelo botão direito no próprio menu ou na Central.
 
 **Tamanho do dock:** Mini, Pequeno, Normal ou Grande, no botão direito do dock ou na Central (`DockTamanho`).

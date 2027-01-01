@@ -1220,6 +1220,9 @@ impl Aberto {
         }
     }
     /// Os dados mudaram.
+    pub fn canto(&mut self, c: Option<crate::vivo::Canto>) {
+        self.painel.cantada = c;
+    }
     pub fn refazer(&mut self) -> Result<()> {
         let linhas = self.dados.linhas(self.qual);
         self.painel.trocar(linhas, &self.icones)

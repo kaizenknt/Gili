@@ -102,6 +102,8 @@ pub struct Painel {
     vidro: Glass,
     camada: Layer,
     letra: Letra,
+    /// Quanto da linha já foi cantado: quem diz é a ilha.
+    pub cantada: Option<crate::vivo::Canto>,
     disco: Disco,
     /// A capa gira como um disco, em vez de ficar parada com os cantos redondos.
     pub com_disco: bool,
@@ -227,6 +229,7 @@ impl Painel {
                 vidro,
                 camada,
                 letra,
+                cantada: None,
                 disco,
                 com_disco: false,
                 saiu_de: None,
@@ -562,7 +565,7 @@ impl Painel {
                     cor: self.tinta.texto,
                     sutil: self.tinta.sutil,
                 };
-                self.letra.mostrar(j, l, !self.parado)?;
+                self.letra.mostrar(j, l, &self.cantada, !self.parado)?;
             }
             _ => self.letra.esconder()?,
         }

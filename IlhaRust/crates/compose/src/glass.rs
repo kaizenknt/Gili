@@ -260,6 +260,21 @@ impl Glass {
         self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
     }
 
+    /// The same glass in other colours, getting there gradually. Only after `style`, with the same backdrop.
+    pub fn recolor(&self, p: &Palette, time: Duration) -> Result<()> {
+        let stops = |b: CompositionBrush, colors: [Color; 2]| -> Result<()> {
+            let stops = b.cast::<CompositionGradientBrush>()?.ColorStops()?;
+            colors.iter().enumerate().try_for_each(|(i, c)| recolor(&self.gfx, &stops.GetAt(i as u32)?, *c, time))
+        };
+        stops(self.tint.Brush()?, [p.tint.0, p.tint.1])?;
+        let line = self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?;
+        stops(line.StrokeBrush()?, [p.rim, p.rim.alpha(p.rim.a * 0.3)])?;
+        match self.backdrop.Brush()?.cast::<CompositionColorBrush>() {
+            Ok(b) => recolor(&self.gfx, &b, p.solid, time),
+            Err(_) => Ok(()),
+        }
+    }
+
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
         let s = Vector2 { X: w, Y: h };
         self.rim.SetSize(s)?;
@@ -392,6 +407,14 @@ impl Glass {
             other => Ok(other),
         }
     }
+}
+
+/// Take anything with a `Color` to another one.
+pub fn recolor(gfx: &Gfx, of: &impl Interface, to: Color, time: Duration) -> Result<()> {
+    let a = gfx.compositor.CreateColorKeyFrameAnimation()?;
+    a.InsertKeyFrame(1.0, ui_color(to))?;
+    a.SetDuration(span(time))?;
+    of.cast::<CompositionObject>()?.StartAnimation(h!("Color"), &a)
 }
 
 /// Run one number on a spring in the compositor, starting from where it is and how fast it moves.

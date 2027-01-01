@@ -7,7 +7,7 @@ Ilha dinâmica, dock, barras de tarefas e estilos para o Windows 11. Tudo nativo
 - **Ver sem abrir:** Espaço no Explorador mostra fotos, PDF, textos e zip.
 - **Arquivos soltos na ilha:** guardar, converter, mandar para o celular por QR code, ou descobrir qual programa está usando.
 - **Estilos:** Ilhas, Mac, Windows 7, XP, 8 e 10, Retrô, Terminal, Console, ChromeOS, Ubuntu, Minimal, Produtividade e outros. Cada um muda a barra, as janelas e as animações.
-- **Dock:** widgets, pastas, miniaturas ao vivo e progresso no ícone.
+- **Dock:** widgets que se empilham ou ficam soltos na tela, pastas, miniaturas ao vivo e progresso no ícone.
 - **Central:** cores, papel de parede, dock, janelas, desempenho e recursos do Windows em um lugar só.
 
 ## Instalar
@@ -33,4 +33,4 @@ Rode `0-preparar-rust.bat` uma vez e depois `2-compilar.bat`. É preciso o SDK d
 - `Ilha/Terceiros/libmsstyle`: do [msstyleEditor](https://github.com/nptr/msstyleEditor), licença MIT, incluída na pasta.
 - [NAudio](https://github.com/naudio/NAudio), licença MIT.
 
-Ideias, sem código: [PixelR](https://github.com/Rover1218/PixelR), para o painel de quando o PC trava; [Limani](https://github.com/ckagias/limani) e [PixelPerch](https://github.com/Rover1218/PixelPerch), para ver arquivos com Espaço; [MacDock](https://github.com/wanghcongcong-lulu/MacDock), para as medidas na busca; [FluentFlyout](https://github.com/unchihugo/FluentFlyout), para o aviso de Caps Lock.
+Ideias, sem código: [PixelR](https://github.com/Rover1218/PixelR), para o painel de quando o PC trava; [Limani](https://github.com/ckagias/limani) e [PixelPerch](https://github.com/Rover1218/PixelPerch), para ver arquivos com Espaço; [MacDock](https://github.com/wanghcongcong-lulu/MacDock), para as medidas na busca; [FluentFlyout](https://github.com/unchihugo/FluentFlyout), para o aviso de Caps Lock; [Noctali](https://noctali-bar.nctzpl.workers.dev), para a cor da música em tudo e os widgets empilhados.

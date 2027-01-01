@@ -133,14 +133,26 @@ impl Cena {
         })
     }
 
-    pub fn cores(&self, c: &Cores) -> Result<()> {
+    fn paleta(c: &Cores) -> Palette {
         let mut p = Palette::new(!c.claro, c.destaque, 0.5);
         p.tint = c.fundo;
         p.solid = c.solido;
         p.rim = c.contorno;
+        p
+    }
+    /// As mesmas peças em outra cor, aos poucos.
+    pub fn recolorir(&self, c: &Cores) -> Result<()> {
+        self.vidro.recolor(&Self::paleta(c), crate::tinta::TROCA)?;
+        self.destacar(c)
+    }
+    pub fn cores(&self, c: &Cores) -> Result<()> {
+        let p = Self::paleta(c);
         let fundo = if c.vidro { Backdrop::Live } else { Backdrop::Solid };
         self.vidro
             .style(&GlassStyle::new(&self.gfx, fundo, self.escala, if c.claro { 0.55 } else { 0.85 })?, &p)?;
+        self.destacar(c)
+    }
+    fn destacar(&self, c: &Cores) -> Result<()> {
         self.destaque.set(c.destaque);
         let destaque = self.gfx.compositor.CreateColorBrushWithColor(ui_color(c.destaque))?;
         self.barras.iter().chain([&self.cheio]).try_for_each(|b| b.SetBrush(&destaque))
@@ -282,7 +294,7 @@ impl Cena {
                     cor: c.texto,
                     sutil: c.sutil,
                 };
-                letra.mostrar(j, &d.letra, !d.leve)?;
+                letra.mostrar(j, &d.letra, &d.canto, !d.leve)?;
             }
             None => letra.esconder()?,
         }

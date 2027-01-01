@@ -895,6 +895,8 @@
                                         <TextBlock Style="{StaticResource Dica}" Text="Procura no lrclib.net pelo nome da música e do artista. Em Não mostrar, nada é enviado."/>
                                     </StackPanel>
                                 </DockPanel>
+<CheckBox x:Name="ChkPalavra" Content="Letra palavra por palavra" Tag="A linha acende conforme é cantada. Poucas letras trazem o tempo de cada palavra; nas outras, o ritmo é aproximado."/>
+<CheckBox x:Name="ChkTomaConta" Content="Cor da música em tudo" Tag="Enquanto toca, a ilha, o dock, as barras e o papel de parede ficam na cor da capa. Clicar na capa, com a ilha aberta, também liga e desliga."/>
 <CheckBox x:Name="ChkDisco" Content="Capa da música girando" Tag="A capa vira um disco que gira enquanto a música toca. No Modo Leve ela fica parada."/>
 </StackPanel>
 </Border>

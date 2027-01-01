@@ -228,6 +228,8 @@ pub enum NoDock {
     Clima(String, Clima),
     /// Os jogos de graça e as promoções. `None`: não deu para perguntar.
     Ofertas(Option<nucleo::gratis::Ofertas>),
+    /// A foto seguinte do widget: o arquivo e a imagem.
+    Foto(String, crate::midia::Capa),
     /// Como está o ar-condicionado. `None`: não respondeu.
     Ar(Option<nucleo::ar::Estado>),
     /// Num widget solto na tela, pela janela dele.

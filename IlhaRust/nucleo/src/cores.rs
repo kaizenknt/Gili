@@ -52,6 +52,8 @@ pub struct Sistema {
     pub claro: bool,
     pub destaque: Option<Color>,
     pub transparencia: bool,
+    /// A cor da capa, quando a música toma conta: fica no lugar das outras.
+    pub musica: Option<Color>,
 }
 
 /// A paleta em uso. Quem fixou a ilha em claro ou escuro não quer as cores do pacote.
@@ -67,10 +69,25 @@ pub fn escolher_claro(c: &Config, s: Sistema) -> bool {
     }
 }
 
+/// A cor da capa como fundo: bem escura ou bem clara, para o texto continuar legível.
+pub fn tom(musica: Color, claro: bool) -> Color {
+    let (h, s, _) = musica.hsl();
+    if claro {
+        Color::from_hsl(h, s.min(0.75), 0.90)
+    } else {
+        Color::from_hsl(h, s.min(0.60), 0.13)
+    }
+}
+/// E como destaque: clareia ou escurece até se ver bem em cima desse fundo.
+fn realce(musica: Color, claro: bool) -> Color {
+    let (fundo, para) = (tom(musica, claro), if claro { Color::BLACK } else { Color::WHITE });
+    (0..10).map(|i| musica.mix(para, i as f32 / 10.0)).find(|c| c.contrast(fundo) >= 4.0).unwrap_or(para)
+}
 pub fn cores(c: &Config, s: Sistema) -> Cores {
-    let paleta = paleta(c);
     let claro = escolher_claro(c, s);
-    let destaque = (if c.usar_cor_do_windows { s.destaque } else { None })
+    let paleta = paleta(c).filter(|_| s.musica.is_none());
+    let destaque = (s.musica.map(|m| realce(m, claro)))
+        .or(if c.usar_cor_do_windows { s.destaque } else { None })
         .or_else(|| cor(&c.cor_de_destaque))
         .unwrap_or(rgb(0x0A84FF));
     let grafite = c.fundo == "Grafite";
@@ -83,10 +100,11 @@ pub fn cores(c: &Config, s: Sistema) -> Cores {
             (true, true) => 0xF2F2F7,
         }),
     };
+    let solido = s.musica.map_or(solido, |m| tom(m, claro));
     let texto = paleta.map_or(rgb(if claro { 0x1C1C1E } else { 0xFFFFFF }), |p| rgb(p.4));
     let vidro = c.fundo == "Vidro" && s.transparencia;
     // O vidro é mais denso embaixo, como se a luz viesse de cima; o texto continua legível sobre qualquer fundo.
-    let base = if paleta.is_none() && !claro { rgb(0x101014) } else { solido };
+    let base = if paleta.is_none() && s.musica.is_none() && !claro { rgb(0x101014) } else { solido };
     let fundo = if vidro {
         if claro {
             (base.alpha(0.62), base.alpha(0.74))
@@ -129,6 +147,7 @@ mod testes {
         claro: false,
         destaque: None,
         transparencia: true,
+        musica: None,
     };
 
     fn cfg(f: impl FnOnce(&mut Config)) -> Config {
@@ -175,6 +194,21 @@ mod testes {
                     S,
                 );
                 assert!(c.texto.contrast(c.solido) >= 4.5, "{id} {fundo}: {}", c.texto.contrast(c.solido));
+            }
+        }
+    }
+    #[test]
+    fn a_musica_nunca_atrapalha_a_leitura() {
+        for capa in [0xFF0000, 0xFFFF00, 0x0000FF, 0x00FF88, 0x202020, 0xFFFFFF, 0x7A4B2A] {
+            for (claro, paleta) in [(true, ""), (false, ""), (false, "nord"), (false, "catppuccin-latte")] {
+                let s = Sistema {
+                    claro,
+                    musica: Some(rgb(capa)),
+                    ..S
+                };
+                let c = cores(&cfg(|c| c.paleta_ativa = paleta.into()), s);
+                assert!(c.texto.contrast(c.solido) >= 7.0, "{capa:06x}");
+                assert!(c.destaque.contrast(c.solido) >= 3.0, "{capa:06x}");
             }
         }
     }

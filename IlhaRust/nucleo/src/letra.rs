@@ -11,6 +11,8 @@ pub struct Linha {
     pub ms: u64,
     /// Vazio: dali em diante ninguém canta.
     pub texto: String,
+    /// Quando cada palavra começa, e quantas letras vêm antes dela. Poucas letras trazem isto.
+    pub palavras: Vec<(u64, usize)>,
 }
 /// O formato LRC: `[mm:ss.xx]texto`, com mais de uma marca quando a linha se repete.
 pub fn ler(lrc: &str) -> Vec<Linha> {
@@ -24,19 +26,31 @@ pub fn ler(lrc: &str) -> Vec<Linha> {
             resto = depois;
         }
         // Algumas trazem também o tempo de cada palavra, entre < e >
-        let mut texto = String::new();
+        let (mut texto, mut palavras) = (String::new(), vec![]);
         for (i, parte) in resto.split('<').enumerate() {
             match parte.split_once('>').filter(|p| i > 0 && marca_de(p.0).is_some()) {
-                Some((_, depois)) => texto.push_str(depois),
+                Some((m, depois)) => {
+                    let antes = texto.split_whitespace().map(|p| p.chars().count() + 1).sum::<usize>();
+                    palavras.extend(marca_de(m).map(|ms| (ms, antes)));
+                    texto.push_str(depois);
+                }
                 None if i > 0 => texto.extend(["<", parte]),
                 None => texto.push_str(parte),
             }
         }
         let texto: String = texto.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(200).collect();
-        l.extend(quando.into_iter().map(|ms| Linha { ms, texto: texto.clone() }));
+        if quando.len() != 1 {
+            palavras.clear(); // repetida: os tempos são só da primeira vez
+        }
+        l.extend(quando.into_iter().map(|ms| Linha {
+            ms,
+            texto: texto.clone(),
+            palavras: palavras.clone(),
+        }));
     }
     for l in &mut l {
         l.ms = l.ms.saturating_add_signed(-antes);
+        l.palavras.iter_mut().for_each(|p| p.0 = p.0.saturating_add_signed(-antes));
     }
     l.sort_by_key(|l| l.ms);
     if l.iter().all(|l| l.texto.is_empty()) {
@@ -72,6 +86,25 @@ fn marca_de(m: &str) -> Option<u64> {
     let (min, s) = m.trim().split_once(':')?;
     let (min, s): (u64, f64) = (min.parse().ok()?, s.replacen(':', ".", 1).parse().ok()?);
     (min < 600 && (0.0..60.0).contains(&s)).then(|| min * 60_000 + (s * 1000.0) as u64)
+}
+/// O ritmo da linha cantada em `ms`: em que momento quanto dela já foi cantado, de 0 a 1. Sem o tempo de cada palavra,
+/// é aproximado: a linha se preenche por igual até perto da próxima, e as que ficam esperando a banda acabam antes.
+pub fn ritmo(l: &[Linha], ms: u64) -> Vec<(u64, f32)> {
+    let i = l.partition_point(|l| l.ms <= ms);
+    let Some(linha) = i.checked_sub(1).map(|i| &l[i]).filter(|l| !l.texto.is_empty()) else {
+        return vec![];
+    };
+    let total = linha.texto.chars().count();
+    let proxima = l.get(i).map_or(u64::MAX, |l| l.ms);
+    if linha.palavras.len() > 1 && linha.palavras.is_sorted() {
+        let mut r: Vec<_> = linha.palavras.iter().map(|p| (p.0.max(linha.ms), (p.1 as f32 / total as f32).min(1.0))).collect();
+        let ultima = r.last().map_or(linha.ms, |p| p.0);
+        r.push((proxima.min(ultima + 700).max(ultima + 1), 1.0));
+        return r;
+    }
+    let cabe = proxima.saturating_sub(linha.ms);
+    let folgado = 700 + 110 * total as u64;
+    vec![(linha.ms, 0.0), (linha.ms + (cabe / 100 * 94).min(folgado).max(200), 1.0)]
 }
 /// A linha cantada em `ms`, a que vem depois e quando a próxima troca acontece.
 pub fn agora(l: &[Linha], ms: u64) -> (String, String, Option<u64>) {
@@ -172,6 +205,18 @@ pub fn numero(titulo: &str, artista: &str, total_ms: u64) -> String {
 #[cfg(test)]
 mod testes {
     use super::*;
+    #[test]
+    fn palavra_por_palavra() {
+        let l = ler("[offset:500]\n[00:10.00]<00:10.00>Oi <00:11.00>meu <00:12.00>bem\n[00:14.00]outra linha\n[00:15.00]");
+        assert_eq!(l[0].texto, "Oi meu bem");
+        assert_eq!(l[0].palavras, [(9500, 0), (10500, 3), (11500, 7)]);
+        assert_eq!(ritmo(&l, 10_000), [(9500, 0.0), (10500, 0.3), (11500, 0.7), (12200, 1.0)]);
+        // Sem os tempos, por igual, e sem passar da próxima linha
+        assert_eq!(ritmo(&l, 13_600), [(13500, 0.0), (14440, 1.0)]);
+        assert!(ritmo(&l, 20_000).is_empty() && ritmo(&l, 0).is_empty() && ritmo(&[], 5).is_empty());
+        let so = ler("[00:10.00]fim");
+        assert_eq!(ritmo(&so, 11_000).last(), Some(&(10_000 + 700 + 330, 1.0)));
+    }
 
     #[test]
     fn linhas_no_tempo_certo() {

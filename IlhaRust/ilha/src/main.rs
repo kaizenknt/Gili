@@ -31,6 +31,7 @@ mod discos;
 mod dock;
 mod espiar;
 mod evento;
+mod fotos;
 mod fps;
 mod horario;
 mod icone_direto;
@@ -78,6 +79,7 @@ mod tarefas;
 mod tecla;
 mod tema;
 mod temperatura;
+mod tinta;
 mod uso;
 mod util;
 mod vigia;
@@ -200,6 +202,8 @@ const M_LIGAR: usize = 92;
 const M_ALARMES: usize = 93;
 const M_DISCO: usize = 94;
 const M_FOCO_MUSICA: usize = 95;
+const M_TOMAR: usize = 98;
+const M_PALAVRA: usize = 99;
 const M_CODIGOS: usize = 96;
 const M_USO: usize = 97;
 /// O visual do Alt+Tab e a letra da música: de tantos em diante, na ordem das opções.
@@ -290,6 +294,7 @@ struct App {
     papel: Option<(Option<smooth_shapes::color::Color>, bool)>,
     lateral: Option<Lateral>,
     relogio: Option<Relogio>,
+    tinta: Option<tinta::Tinta>,
     rastro: Option<RastroDoMouse>,
     mosaico: Option<Mosaico>,
     animador: Option<Animador>,
@@ -330,10 +335,20 @@ fn ler_config() -> Option<Config> {
     c.modo_leve |= vigias::economizando();
     Some(c)
 }
+/// A cor da capa, enquanto a música toma conta. Zero: não toma.
+static MUSICA: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 fn sistema() -> Sistema {
+    let cor = MUSICA.load(std::sync::atomic::Ordering::Relaxed);
+    Sistema {
+        musica: (cor != 0).then(|| rgb(cor & 0xFFFFFF)),
+        ..sistema_sem_musica()
+    }
+}
+fn sistema_sem_musica() -> Sistema {
     const PERSONALIZAR: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     let abgr = util::ler_dword(r"Software\Microsoft\Windows\DWM", "AccentColor");
     Sistema {
+        musica: None,
         claro: util::ler_dword(PERSONALIZAR, "SystemUsesLightTheme").unwrap_or(1) == 1,
         transparencia: util::ler_dword(PERSONALIZAR, "EnableTransparency").unwrap_or(1) == 1,
         destaque: abgr.map(|v| rgb((v & 0xFF) << 16 | (v & 0xFF00) | (v >> 16 & 0xFF))),
@@ -417,6 +432,7 @@ impl App {
             papel: None,
             lateral: None,
             relogio: None,
+            tinta: None,
             rastro: None,
             mosaico: None,
             animador: None,
@@ -545,6 +561,50 @@ impl App {
             }
         }
     }
+    /// Com a opção ligada e uma música tocando, tudo fica na cor da capa; senão, volta ao normal.
+    fn tomar_conta(&mut self) -> Result<()> {
+        let cor = self
+            .dados
+            .cor_da_capa
+            .filter(|_| self.cfg.musica_toma_conta && self.cfg.mostrar_midia && self.sit.midia);
+        let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+        let novo = cor.map_or(0, |c| 1 << 24 | q(c.r) << 16 | q(c.g) << 8 | q(c.b));
+        let mudou = MUSICA.swap(novo, std::sync::atomic::Ordering::Relaxed) != novo;
+        if mudou {
+            self.cores = cores(&self.cfg, sistema());
+            self.cena.recolorir(&self.cores)?;
+            self.cena.cor_da_musica(self.dados.cor_da_capa)?;
+            self.vestir_menus();
+            self.arrumar_barra()?;
+            self.arrumar_dock()?;
+            self.arrumar_tarefas()?;
+            if let Some(l) = &mut self.lateral {
+                l.cores(self.cores)?;
+            }
+        }
+        match (cor, &self.tinta) {
+            (None, _) => self.tinta = None,
+            (Some(c), Some(t)) if t.serve(&self.gfx) => {
+                if mudou {
+                    t.cor(&self.gfx, c)?;
+                }
+            }
+            (Some(c), _) => {
+                self.tinta = None;
+                self.tinta = Some(tinta::Tinta::nova(&self.gfx, c)?);
+                self.afundar();
+            }
+        }
+        Ok(())
+    }
+    /// A cor da música e o relógio ficam em cima do papel de parede, nesta ordem.
+    fn afundar(&self) {
+        let mut l = self.tinta.as_ref().map_or(vec![], |t| t.janelas());
+        l.extend(self.relogio.as_ref().map(|r| r.janela()));
+        if !l.is_empty() {
+            relogio::afundar(&l);
+        }
+    }
     fn musica_no_dock(&mut self) -> Result<()> {
         if let Some(t) = &mut self.tarefas {
             let midia = self.sit.midia && !self.dados.titulo.is_empty();
@@ -626,7 +686,8 @@ impl App {
     /// Molduras, mosaico, painel, relógio, rastro e animações. Se um deles falhar, os outros seguem.
     fn arrumar_resto(&mut self) {
         let e = self.cfg.estilo_ativo.clone();
-        let destaque = self.cores.destaque;
+        // O relógio, o rastro e as animações não mudam a cada música: teriam de ser refeitos
+        let destaque = cores(&self.cfg, sistema_sem_musica()).destaque;
         let falhou = |oque: &str, e: Error| util::anotar(&format!("{oque}: {e}"));
         molduras::usar(estilo::moldura(&e));
         controle::usar(e == "Console");
@@ -684,6 +745,7 @@ impl App {
             }
         }
 
+        self.afundar();
         self.arrumar_tecla();
         if self.qual_inicio().is_some() {
             self.guardados.renovar(e == "Console"); // a lista já fica pronta para o primeiro clique
@@ -831,6 +893,7 @@ impl App {
         self.esperando = false;
         self.aplicar()?;
         self.cena.cor_da_musica(self.dados.cor_da_capa)?;
+        self.tomar_conta()?; // os monitores podem ser outros
         self.religar_alarmes();
         self.conferir_janela();
         if self.cfg.estilo_ativo == "Console" && antes != "Console" {
@@ -1056,8 +1119,18 @@ impl App {
             midia::pedir(midia::Pedido::Tempo); // a pessoa pode ter pulado um pedaço
         }
         let nova = (atual, depois);
-        if self.dados.letra != nova {
-            self.dados.letra = nova;
+        let canto = (self.cfg.letra_por_palavra && !self.cfg.modo_leve)
+            .then(|| vivo::Canto::novo(&nucleo::letra::ritmo(&self.letra.2, ms), t.agora(), t.velocidade, t.tocando))
+            .flatten();
+        let segue = match (&self.dados.canto, &canto) {
+            (Some(a), Some(b)) => a.igual(b),
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        if self.dados.letra != nova || !segue {
+            (self.dados.letra, self.dados.canto) = (nova, canto);
+            if let Some(p) = &mut self.painel {
+                p.canto(self.dados.canto.clone());
+            }
             if self.sit.painel {
                 return self.andou();
             }
@@ -1073,7 +1146,7 @@ impl App {
         let (titulo, artista) = (&self.dados.titulo, &self.dados.artista);
         if !titulo.is_empty() && (&self.letra.0, &self.letra.1) != (titulo, artista) {
             self.letra = (titulo.clone(), artista.clone(), vec![]);
-            (self.sit.letra, self.dados.letra) = (false, Default::default());
+            (self.sit.letra, self.dados.letra, self.dados.canto) = (false, Default::default(), None);
             (self.ajuste_da_letra, self.total_da_letra) = (0, t.total);
             letra::pedir(titulo.clone(), artista.clone(), t.total);
         }
@@ -1119,9 +1192,7 @@ impl App {
         if let Some(Err(e)) = self.lateral.as_mut().map(|l| l.mostrar(!na_barra)) {
             util::anotar(&format!("painel lateral: {e}"));
         }
-        if let Some(r) = &self.relogio {
-            r.afundar();
-        }
+        self.afundar();
         rastro::pausar(self.cheia);
         avisos::descansar(self.cheia);
         self.arrumar_tecla();
@@ -1412,6 +1483,13 @@ impl App {
             Acao::Anterior => midia::pedir(midia::Pedido::Anterior),
             Acao::Proxima => midia::pedir(midia::Pedido::Proxima),
             Acao::TocarPausar => midia::pedir(midia::Pedido::TocarPausar),
+            Acao::Capa => {
+                let sim = !self.cfg.musica_toma_conta;
+                util::mudar_json(|v| v["MusicaTomaConta"] = sim.into());
+                if sim && self.dados.cor_da_capa.is_none() {
+                    return self.dizer("Esta capa não tem uma cor forte: vale a partir da próxima".into());
+                }
+            }
             Acao::Mixer => util::pedir(Comando::Mixer),
             Acao::Painel => util::pedir(Comando::Rapido),
             Acao::Responder => {
@@ -1619,7 +1697,8 @@ impl App {
         match paineis::Aberto::novo(c, &self.gfx, &self.cfg, &self.cores, sistema().transparencia, self.cfg.topo(self.telas), ilha, musica) {
             Ok(p) => {
                 let na_ilha = p.na_ilha;
-                self.painel = Some(p);
+                let p = self.painel.insert(p);
+                p.canto(self.dados.canto.clone());
                 if !na_ilha {
                     self.fechar_o_lugar();
                     return;
@@ -1792,7 +1871,12 @@ impl App {
             .map(|(i, l)| Item::Texto(M_LETRA + i, l.1.into(), l.0 == self.cfg.letra_da_musica));
         let mut musica = vec![Item::Opcao(0, "Letra na ilha", false)];
         musica.extend(letras);
-        musica.extend([Item::Linha, Item::Chave(M_DISCO, "Capa da música girando", self.cfg.disco_girando)]);
+        musica.extend([
+            Item::Linha,
+            Item::Chave(M_TOMAR, "Cor da música em tudo", self.cfg.musica_toma_conta),
+            Item::Chave(M_PALAVRA, "Letra palavra por palavra", self.cfg.letra_por_palavra),
+            Item::Chave(M_DISCO, "Capa da música girando", self.cfg.disco_girando),
+        ]);
         let mut janelas = vec![Item::Chave(M_ALTTAB, "Alt+Tab da ilha", self.cfg.alt_tab_proprio)];
         janelas.push(Item::Opcao(0, "Visual dele", false));
         janelas.extend(visuais);
@@ -1844,9 +1928,11 @@ impl App {
                 }
                 self.alternar_foco((n - M_FOCO) as u64)?;
             }
-            M_FOCO_MUSICA | M_CODIGOS | M_USO => {
+            M_FOCO_MUSICA | M_CODIGOS | M_USO | M_TOMAR | M_PALAVRA => {
                 let (chave, sim) = match qual {
                     M_FOCO_MUSICA => ("FocoParaMusica", self.cfg.foco_para_musica),
+                    M_TOMAR => ("MusicaTomaConta", self.cfg.musica_toma_conta),
+                    M_PALAVRA => ("LetraPorPalavra", self.cfg.letra_por_palavra),
                     M_CODIGOS => ("MostrarCodigos", self.cfg.mostrar_codigos),
                     _ => ("TempoDeUso", self.cfg.tempo_de_uso),
                 };
@@ -1912,7 +1998,7 @@ impl App {
     /// A luz do clique, só nos botões: em cima de um cartão inteiro seria demais.
     fn brilhar(&mut self, a: Acao, x: i32, y: i32) -> Result<()> {
         let v = self.atual;
-        if self.cfg.modo_leve || matches!(a, Acao::Painel | Acao::Progresso | Acao::AbrirNotificacao | Acao::AbrirCaptura) {
+        if self.cfg.modo_leve || matches!(a, Acao::Painel | Acao::Capa | Acao::Progresso | Acao::AbrirNotificacao | Acao::AbrirCaptura) {
             return Ok(());
         }
         match botoes(v).into_iter().find(|b| b.1 == a) {
@@ -2035,12 +2121,13 @@ impl App {
                     }
                     if (&m.titulo, &m.artista) != (&self.dados.titulo, &self.dados.artista) {
                         // Outra música: a letra e o tempo eram da anterior
-                        (self.sit.letra, self.dados.letra) = (false, Default::default());
+                        (self.sit.letra, self.dados.letra, self.dados.canto) = (false, Default::default(), None);
                         self.letra = Default::default();
                         self.tempo = None;
                     }
                     (self.dados.titulo, self.dados.artista, self.dados.tocando) = (m.titulo, m.artista, m.tocando);
                 }
+                self.tomar_conta()?;
                 self.musica_no_dock()?;
                 self.atualizar(true)?;
             }
@@ -2266,6 +2353,7 @@ impl App {
                         l.tratar(e)?;
                     }
                 }
+                Qual::Tinta => {}
                 Qual::Relogio => {
                     if let Some(r) = &mut self.relogio {
                         r.tratar(e)?;
@@ -2548,6 +2636,8 @@ impl App {
                     self.musica_no_dock()?; // a capa pode ter parado de girar
                     self.arrumar_resto();
                     self.contar_uso();
+                    self.tomar_conta()?;
+                    self.cantar()?;
                     self.conferir_janela();
                     self.par.levantar();
                     self.atualizar(true)?;
@@ -2917,6 +3007,7 @@ fn main() {
         || recentes::ser(&argumentos)
         || atualizar::ser(&argumentos)
         || espiar::ser(&argumentos)
+        || fotos::ser(&argumentos)
     {
         return;
     }

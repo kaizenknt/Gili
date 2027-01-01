@@ -78,6 +78,8 @@ pub struct Leituras {
     /// Muda junto com a capa dela. `None`: não tem.
     pub capa: Option<u32>,
     pub volume: Option<(f32, bool)>,
+    /// Muda junto com a foto à mostra. `None`: nenhuma ainda.
+    pub foto: Option<u32>,
     pub clima: Clima,
     /// Quando o sol nasce e se põe na cidade, em minutos.
     pub sol: Option<(u32, u32)>,
@@ -116,6 +118,7 @@ impl Default for Leituras {
             musica: None,
             capa: None,
             volume: None,
+            foto: None,
             clima: Clima::SemCidade,
             sol: None,
             tarefas: Default::default(),
@@ -151,6 +154,8 @@ pub enum Figura {
     /// Voltas do ponteiro das horas e do dos minutos.
     Ponteiros(f32, f32),
     Texto(Linha),
+    /// Uma foto no widget inteiro, e a série dela.
+    Foto(u32),
 }
 /// Tamanho P: a figura em cima e as linhas embaixo. Nos outros, a figura à esquerda e as linhas à direita;
 /// sem figura, tudo no meio. `colunas` divide a largura em partes iguais.
@@ -217,6 +222,7 @@ pub fn ritmo(tipo: &str, tamanho: &str, l: &Leituras) -> u32 {
         "pomodoro" if l.pomodoro.andando => 1,
         "cronometro" if l.cronometro.1 => 1,
         "cpu" | "ram" | "rede" => 2,
+        "fotos" => 20,
         "internet" if l.internet.wifi => 30, // a força do sinal; o resto o Windows avisa
         "tempo" => 5,
         "lixeira" => 20,
@@ -540,6 +546,10 @@ pub fn quadro(tipo: &str, tamanho: &str, l: &Leituras) -> Quadro {
                 ..Default::default()
             }
         }
+        "fotos" => match l.foto {
+            Some(serie) => com(Figura::Foto(serie), vec![]),
+            None => icone('\u{E8B9}', 20.0, normal("Fotos", 13.0)),
+        },
         "volume" => {
             let mudo = l.volume.is_some_and(|v| v.1);
             let texto = match l.volume {
@@ -661,7 +671,8 @@ impl TempoDeTela {
 mod testes {
     use super::*;
 
-    const TODOS: [&str; 25] = [
+    const TODOS: [&str; 26] = [
+        "fotos",
         "internet",
         "relogio",
         "analogico",

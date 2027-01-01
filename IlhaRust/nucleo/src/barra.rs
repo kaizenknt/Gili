@@ -1,6 +1,6 @@
 //! A barra de cima (Mac, Ubuntu, Minimal, Terminal, Produtividade): onde fica cada peça e que cores ela usa.
 use crate::config::Config;
-use crate::cores::{escolher_claro, paleta, Sistema};
+use crate::cores::{escolher_claro, paleta, tom, Sistema};
 use smooth_shapes::color::{rgb, Color};
 use smooth_shapes::{rect, Rect};
 
@@ -153,6 +153,7 @@ pub fn cores_da_barra(c: &Config, s: Sistema, papel_claro: Option<bool>) -> Core
         (None, None) if escolher_claro(c, s) => (true, rgb(0xF5F5F7).alpha(0.85), rgb(0x1C1C1E)),
         (None, None) => (false, rgb(0x161618).alpha(0.70), Color::WHITE),
     };
+    let fundo = s.musica.map_or(fundo, |m| tom(m, claro).alpha(fundo.a));
     let tinta = if claro && da_paleta.is_none() { Color::BLACK } else { texto };
     CoresDaBarra {
         claro,
@@ -209,6 +210,7 @@ mod testes {
             claro: true,
             destaque: None,
             transparencia: true,
+            musica: None,
         };
         let mut c = Config {
             estilo_ativo: "Mac".into(),

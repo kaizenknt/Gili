@@ -45,6 +45,9 @@ public class Config
     public bool MostrarNotificacoes { get; set; } = true;  // os avisos dos programas também na ilha
     public bool AltTabProprio { get; set; } = true;        // o Alt+Tab com a cara do estilo, em vez do do Windows
     public string AltTabVisual { get; set; } = "Janelas";    // Janelas, Carrossel, Icones, Lista
+    public bool MusicaTomaConta { get; set; }                // dock, barras e papel de parede na cor da capa (tinta.rs)
+    public bool LetraPorPalavra { get; set; } = true;        // a letra acende conforme é cantada
+    public string FotosPasta { get; set; } = "";             // pasta do widget de fotos; vazio = Imagens
     public bool DiscoGirando { get; set; } = true;           // a capa da música gira como um disco
     public bool FocoParaMusica { get; set; } = true;         // o foco para a música ao começar
     public bool MostrarCodigos { get; set; } = true;         // código de login numa notificação ganha um botão de copiar
@@ -218,6 +221,8 @@ public class WidgetDock
     public string Tamanho { get; set; } = "M";      // P, M ou G
     public int X { get; set; }                      // onde fica solto, em pixels; 0 e 0 = ainda sem lugar
     public int Y { get; set; }
+    public List<string> Outros { get; set; } = new();   // os que dividem o lugar com este; a roda do mouse troca
+    public string Visual { get; set; } = "";        // aparência só dele: Claro, Escuro, Transparente, Destaque ou #RRGGBB
     public string Lado { get; set; } = "Depois";    // Antes (à esquerda dos apps), Depois (à direita) ou Solto (em qualquer lugar da tela)
 }
 

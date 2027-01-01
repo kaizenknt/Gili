@@ -52,6 +52,8 @@ pub struct Dados {
     pub cor_da_capa: Option<Color>,
     /// A linha que está sendo cantada e a próxima.
     pub letra: (String, String),
+    /// Quanto dela já foi cantado. `None`: aparece inteira.
+    pub canto: Option<crate::vivo::Canto>,
     pub aviso: Notificacao,
     /// O que o aviso da área de trabalho diz.
     pub recado: String,
@@ -496,7 +498,7 @@ fn botao(p: &Painter, r: Rect, acao: Acao, d: &Dados, c: &Cores, mouse: Option<b
         Acao::Mixer => ('\u{E9E9}', 16.0),
         Acao::AbrirGaveta => ('\u{E77F}', 16.0),
         // O cartão inteiro já está pintado
-        Acao::AbrirNotificacao => return,
+        Acao::AbrirNotificacao | Acao::Capa => return,
         Acao::Painel => {
             // No relógio, uma setinha do lado da hora diz que ali se clica
             if r.x < 20.0 && !d.hora.is_empty() && r.h == 74.0 {

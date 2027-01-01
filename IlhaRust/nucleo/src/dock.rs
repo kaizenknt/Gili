@@ -1,6 +1,6 @@
 //! O dock: o que aparece, em que ordem, onde fica cada peça e com que cores.
 use crate::config::Config;
-use crate::cores::{cores, escolher_claro, paleta, Sistema};
+use crate::cores::{cor, cores, escolher_claro, paleta, tom, Sistema};
 use serde::{Deserialize, Serialize};
 use smooth_shapes::color::{rgb, Color};
 use smooth_shapes::{rect, Rect};
@@ -52,6 +52,10 @@ pub struct WidgetDock {
     /// Onde fica solto na tela, em pixels. Zero e zero: ainda não foi posto em lugar nenhum.
     pub x: i32,
     pub y: i32,
+    /// Os que dividem o mesmo lugar, na ordem em que aparecem depois deste. A roda do mouse troca.
+    pub outros: Vec<String>,
+    /// Um dos `VISUAIS`.
+    pub visual: String,
 }
 impl Default for WidgetDock {
     fn default() -> Self {
@@ -65,6 +69,8 @@ fn widget(tipo: &str, tamanho: &str, lado: &str) -> WidgetDock {
         lado: lado.into(),
         x: 0,
         y: 0,
+        outros: vec![],
+        visual: String::new(),
     }
 }
 /// Onde um widget fica: nos lados do dock, ou solto em qualquer lugar da tela.
@@ -95,9 +101,75 @@ impl WidgetDock {
     pub fn solto(&self) -> bool {
         self.grupo() == Grupo::Solto
     }
+    /// Os de um programa aparecem e somem com ele: esses ficam sozinhos.
+    pub fn empilhavel(&self) -> bool {
+        nome_do_widget(&self.tipo).is_some() && crate::minimizados::de_endereco(&self.tipo).is_none()
+    }
+    /// O mesmo nome, qualquer que seja o da pilha que está à mostra.
+    pub fn raiz(&self) -> &str {
+        self.outros.iter().map(String::as_str).chain([self.tipo.as_str()]).min().unwrap_or_default()
+    }
+    /// Qual da pilha está à mostra, e quantos há.
+    pub fn na_pilha(&self) -> (usize, usize) {
+        let n = self.outros.len() + 1;
+        let depois = self.outros.iter().position(|o| o == self.raiz()).map_or(0, |i| i + 1);
+        ((n - depois) % n, n)
+    }
+    pub fn girar(&mut self, frente: bool) {
+        if self.outros.is_empty() {
+            return;
+        }
+        if frente {
+            let novo = self.outros.remove(0);
+            self.outros.push(std::mem::replace(&mut self.tipo, novo));
+        } else if let Some(novo) = self.outros.pop() {
+            self.outros.insert(0, std::mem::replace(&mut self.tipo, novo));
+        }
+    }
+    /// Tira da pilha o que está à mostra. Falso: era o único.
+    pub fn tirar_da_pilha(&mut self) -> bool {
+        let sobra = !self.outros.is_empty();
+        if sobra {
+            self.tipo = self.outros.remove(0);
+        }
+        sobra
+    }
+}
+/// Põe um widget (ou uma pilha) no lugar de outro; o que chegou fica à mostra.
+pub fn empilhar(l: &mut Vec<WidgetDock>, de: usize, em: usize) {
+    if de == em || de.max(em) >= l.len() || !l[de].empilhavel() || !l[em].empilhavel() {
+        return;
+    }
+    let d = l[de].clone();
+    let alvo = &mut l[em];
+    let eram = std::mem::take(&mut alvo.outros);
+    let primeiro = std::mem::replace(&mut alvo.tipo, d.tipo);
+    for t in d.outros.into_iter().chain([primeiro]).chain(eram) {
+        if t != alvo.tipo && !alvo.outros.contains(&t) {
+            alvo.outros.push(t);
+        }
+    }
+    l.remove(de);
+}
+/// O que está à mostra volta a ter um lugar só dele, logo depois da pilha.
+pub fn separar(l: &mut Vec<WidgetDock>, i: usize) {
+    let Some(w) = l.get_mut(i) else { return };
+    let mut sozinho = WidgetDock { outros: vec![], ..w.clone() };
+    if w.tirar_da_pilha() {
+        (sozinho.x, sozinho.y) = (0, 0);
+        l.insert(i + 1, sozinho);
+    }
 }
 /// Do fundo de um widget solto até o desenho dele: fica da altura do dock.
 pub const BORDA_DO_SOLTO: f32 = (ESPESSURA - PECA) / 2.0;
+/// O das fotos é quase só a foto.
+pub fn borda_do_solto(tipo: &str) -> f32 {
+    if tipo == "fotos" {
+        6.0
+    } else {
+        BORDA_DO_SOLTO
+    }
+}
 
 /// (x, y, largura, altura), em pixels da tela.
 pub type Lugar = (i32, i32, i32, i32);
@@ -133,6 +205,8 @@ pub struct Dados {
     pub dock_fixados: Vec<ItemDock>,
     pub dock_iniciado: bool,
     pub dock_widgets: Vec<WidgetDock>,
+    /// A pasta do widget de fotos. Vazio: Imagens.
+    pub fotos_pasta: String,
     pub dock_widgets_iniciado: bool,
     /// O ícone da internet já foi posto uma vez: se a pessoa tirar, não volta sozinho.
     pub dock_internet_iniciado: bool,
@@ -392,6 +466,7 @@ pub fn cores_do_dock(c: &Config, s: Sistema, f: Forma) -> CoresDoDock {
         (None, None) if escolher_claro(c, s) => (true, rgb(0xF5F5F7).alpha(0.72), Color::BLACK.alpha(0.13), grafite, Color::BLACK.alpha(0.08)),
         (None, None) => (false, rgb(0x202022).alpha(0.62), Color::WHITE.alpha(0.2), Color::WHITE, Color::WHITE.alpha(0.2)),
     };
+    let (fundo, borda) = s.musica.map_or((fundo, borda), |m| (tom(m, claro).alpha(fundo.a), destaque.alpha(0.4)));
     let fundo = if s.transparencia { fundo } else { fundo.alpha(1.0) };
     CoresDoDock {
         claro,
@@ -402,6 +477,54 @@ pub fn cores_do_dock(c: &Config, s: Sistema, f: Forma) -> CoresDoDock {
         ladrilho,
         destaque,
     }
+}
+
+/// A aparência de um widget só: o nome no arquivo e o dos menus. Uma cor é guardada como `#RRGGBB`.
+pub const VISUAIS: [(&str, &str); 12] = [
+    ("", "Igual ao estilo"),
+    ("Claro", "Vidro claro"),
+    ("Escuro", "Vidro escuro"),
+    ("Transparente", "Transparente"),
+    ("Destaque", "Cor de destaque"),
+    ("#0A64D6", "Azul"),
+    ("#0B7A75", "Turquesa"),
+    ("#1F8A3B", "Verde"),
+    ("#E0A100", "Amarelo"),
+    ("#D9541E", "Laranja"),
+    ("#D63384", "Rosa"),
+    ("#7B3FE4", "Roxo"),
+];
+/// As cores de um widget com aparência própria: `fundo` é o do vidro, quando ele está solto na tela. Devolve também a
+/// cor do ladrilho dentro do dock. `None`: segue o estilo.
+pub fn cores_do_widget(c: &CoresDoDock, visual: &str) -> Option<(CoresDoDock, Color)> {
+    let (grafite, preto) = (rgb(0x1C1C1E), rgb(0x101014));
+    let (claro, fundo, ladrilho) = match visual {
+        "" => return None,
+        "Claro" => (true, Color::WHITE.alpha(0.62), Color::WHITE.alpha(0.88)),
+        "Escuro" => (false, preto.alpha(0.58), preto.alpha(0.82)),
+        "Transparente" => (c.claro, c.fundo.alpha(0.08), c.fundo.alpha(0.0)),
+        v => {
+            let k = if v == "Destaque" { c.destaque } else { cor(v)? };
+            (k.contrast(Color::WHITE) < 2.6, k.alpha(0.86), k)
+        }
+    };
+    let propria = visual == "Destaque" || visual.starts_with('#');
+    let texto = match visual {
+        "Transparente" => c.texto,
+        _ if claro => grafite,
+        _ => Color::WHITE,
+    };
+    let novas = CoresDoDock {
+        claro,
+        fundo,
+        borda: texto.alpha(if visual == "Transparente" { 0.12 } else { 0.2 }),
+        texto,
+        sutil: texto.alpha(0.72),
+        ladrilho: texto.alpha(0.16),
+        // Um anel azul num fundo azul não se vê
+        destaque: if propria { texto } else { c.destaque },
+    };
+    Some((novas, ladrilho))
 }
 
 // ---------------------------------------------------------------- medidas
@@ -520,6 +643,16 @@ pub fn largura_do_widget(tamanho: &str, em_pe: bool) -> f32 {
         "P" => PECA,
         "G" => 196.0,
         _ => 116.0,
+    }
+}
+
+/// Largura e altura do desenho. Solto na tela, o de fotos é grande; no dock todos têm a mesma altura.
+pub fn medidas_do_widget(tipo: &str, tamanho: &str, em_pe: bool, solto: bool) -> (f32, f32) {
+    match (tipo, tamanho) {
+        ("fotos", "P") if solto => (132.0, 132.0),
+        ("fotos", "G") if solto => (384.0, 256.0),
+        ("fotos", _) if solto => (240.0, 160.0),
+        _ => (largura_do_widget(tamanho, em_pe), PECA),
     }
 }
 
@@ -681,6 +814,7 @@ pub fn nome_do_widget(tipo: &str) -> Option<&'static str> {
         "lixeira" => "Lixeira",
         "tocando" => "Tocando agora",
         "volume" => "Volume",
+        "fotos" => "Fotos",
         "clima" => "Clima",
         "gratis" => "Jogos grátis",
         "ar" => "Ar-condicionado",
@@ -914,12 +1048,56 @@ mod testes {
         }
     }
     #[test]
+    fn pilha_de_widgets() {
+        let mut l = vec![widget("cpu", "P", "Depois"), widget("ram", "P", "Depois"), widget("clima", "M", "Solto")];
+        empilhar(&mut l, 1, 0);
+        assert_eq!((l.len(), l[0].tipo.as_str(), l[0].raiz(), l[0].na_pilha()), (2, "ram", "cpu", (1, 2)));
+        empilhar(&mut l, 0, 1);
+        assert_eq!((l.len(), l[0].tipo.as_str(), l[0].outros.len(), l[0].solto()), (1, "ram", 2, true));
+        let (mut vistos, raiz) = (vec![], l[0].raiz().to_string());
+        for _ in 0..3 {
+            l[0].girar(true);
+            vistos.push(l[0].na_pilha().0);
+            assert_eq!(l[0].raiz(), raiz);
+        }
+        vistos.sort();
+        assert_eq!((vistos, l[0].tipo.as_str()), (vec![0, 1, 2], "ram"), "dá a volta inteira");
+        l[0].girar(true);
+        l[0].girar(false);
+        assert_eq!(l[0].tipo, "ram");
+        separar(&mut l, 0);
+        assert_eq!((l.len(), l[1].tipo.as_str(), l[0].outros.len()), (2, "ram", 1));
+        separar(&mut l, 1);
+        assert_eq!(l.len(), 2, "sozinho não tem o que separar");
+        l.push(widget("app:C:\\a.exe|1", "P", "Depois"));
+        empilhar(&mut l, 2, 0);
+        empilhar(&mut l, 0, 0);
+        empilhar(&mut l, 0, 9);
+        assert_eq!(l.len(), 3, "programa não entra em pilha");
+    }
+    #[test]
+    fn widget_com_cor_propria_continua_legivel() {
+        let s = Sistema {
+            claro: false,
+            destaque: None,
+            transparencia: true,
+            musica: None,
+        };
+        let c = cores_do_dock(&Config::default(), s, forma("Mac", "").unwrap());
+        for (v, nome) in VISUAIS.iter().filter(|v| !matches!(v.0, "" | "Transparente")) {
+            let (n, ladrilho) = cores_do_widget(&c, v).unwrap();
+            assert!(n.texto.contrast(ladrilho.alpha(1.0)) >= 3.0, "{nome}: {}", n.texto.contrast(ladrilho));
+        }
+        assert!(cores_do_widget(&c, "").is_none() && cores_do_widget(&c, "#xyz").is_none());
+    }
+    #[test]
     fn dock_branco_acompanha_o_modo_escuro() {
         let f = forma("Minimal", "").unwrap();
         let s = |claro| Sistema {
             claro,
             destaque: None,
             transparencia: true,
+            musica: None,
         };
         assert!(cores_do_dock(&Config::default(), s(true), f).claro);
         assert!(!cores_do_dock(&Config::default(), s(false), f).claro);

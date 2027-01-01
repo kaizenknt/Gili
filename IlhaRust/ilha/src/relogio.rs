@@ -47,6 +47,32 @@ pub fn quer(c: &Config) -> bool {
     como(c).is_some()
 }
 
+/// Logo acima do papel de parede e dos ícones, embaixo de todo o resto (inclusive depois do Win+D). De baixo para cima.
+pub fn afundar(janelas: &[windows::Win32::Foundation::HWND]) {
+    unsafe {
+        let Ok(mesa) = FindWindowW(w!("Progman"), None) else { return };
+        let acima = |h| GetWindow(h, GW_HWNDPREV).ok();
+        let (mut de, mut certas) = (acima(mesa), true);
+        for j in janelas {
+            certas &= de == Some(*j);
+            de = de.and_then(acima);
+        }
+        if certas {
+            return;
+        }
+        // A primeira que não é nossa: as nossas entram embaixo dela
+        let mut antes = acima(mesa);
+        while let Some(h) = antes.filter(|h| janelas.contains(h)) {
+            antes = acima(h);
+        }
+        let mut depois_de = antes.unwrap_or(HWND_BOTTOM);
+        for j in janelas.iter().rev() {
+            let _ = SetWindowPos(*j, Some(depois_de), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            depois_de = *j;
+        }
+    }
+}
+
 struct Bloco {
     texto: String,
     tamanho: f32,
@@ -80,7 +106,7 @@ impl Relogio {
         }
         r.atualizar()?;
         r.q.mostrar(true);
-        r.afundar();
+        afundar(&[r.q.janela]);
         Ok(r)
     }
     pub fn serve(&self, gfx: &Gfx, tela: Tela, c: &Config, destaque: Color) -> bool {
@@ -92,15 +118,8 @@ impl Relogio {
         }
         Ok(())
     }
-    /// Logo acima do papel de parede e dos ícones, embaixo de todo o resto (inclusive depois do Win+D).
-    pub fn afundar(&self) {
-        unsafe {
-            let Ok(mesa) = FindWindowW(w!("Progman"), None) else { return };
-            let acima = GetWindow(mesa, GW_HWNDPREV).ok();
-            if acima != Some(self.q.janela) {
-                let _ = SetWindowPos(self.q.janela, acima.or(Some(HWND_BOTTOM)), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            }
-        }
+    pub fn janela(&self) -> windows::Win32::Foundation::HWND {
+        self.q.janela
     }
     fn atualizar(&mut self) -> Result<()> {
         let t = unsafe { GetLocalTime() };
