@@ -378,6 +378,14 @@ Só se lê de quem é e quando chegou, nunca o texto. A cada 1,5 s uma pergunta 
 
 **Teste num Windows de verdade (v103):** um ramo `prova`, que não publica nada, compila a ilha no GitHub, abre, clica, digita e guarda fotos da tela.
 
+**Anotar um print:** `IlhaNativa.exe --anotar [arquivo]`, uma cópia que só existe enquanto se anota (`anotar.rs`, com as contas em `nucleo/src/anotar.rs`). Sem arquivo, congela a tela e espera a escolha do pedaço. Ctrl+Alt+P, o comando "anotar" no Iniciar ou o botão no aviso de captura. O borrão troca os pixels de verdade: não há como desfazer na imagem salva. A janela de tela inteira é de `folha.rs`, a mesma da galeria.
+
+**Quadros:** `IlhaNativa.exe --galeria` (`galeria.rs`). Lista, miniaturas e imagem vêm da API aberta do Cleveland Museum of Art, só obras CC0. Nada é enviado além do tema e da página. A escolhida passa pela mesma tela de papel de parede de sempre, com Imagem nítida.
+
+**Código do visual:** `nucleo/src/visual.rs`. Só entra a lista fixa de 21 escolhas de aparência; nada de apps, pastas ou dados. Ao receber, cada valor é conferido. O estilo é trocado pela Central (`Ilha.exe --estilo Nome`) e o visual anterior fica em `visual-de-antes.txt`.
+
+**Widgets que inclinam:** só os soltos, com o mouse em cima, pela composição do Windows (`Solto::olhar`). Parado não custa nada, e no modo leve fica desligado.
+
 **Iniciar da Ilha:** em grade, com a busca em cima, atalhos e desligar embaixo. No automático abre em cima do botão Iniciar do dock, segue a barra do Windows ou, na Ilha total, sai da ilha. O lugar muda pelo botão direito no próprio menu ou na Central.
 
 **Tamanho do dock:** Mini, Pequeno, Normal ou Grande, no botão direito do dock ou na Central (`DockTamanho`).

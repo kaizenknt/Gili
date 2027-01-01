@@ -52,6 +52,8 @@ pub struct Situacao {
     pub soltando: bool,
     /// Uma captura de tela acabou de ser feita.
     pub captura: bool,
+    /// E é uma imagem, que dá para anotar.
+    pub anotar: bool,
     pub mic: bool,
     pub camera: bool,
     /// O mouse está em cima (já descontada a espera).
@@ -96,7 +98,9 @@ pub enum Vista {
     },
     /// Um programa usa o microfone e não há música.
     Chamada,
-    Captura,
+    Captura {
+        anotar: bool,
+    },
     /// O que foi copiado e guardado.
     Gaveta {
         itens: u8,
@@ -125,7 +129,7 @@ pub fn vista(c: &Config, s: Situacao) -> Vista {
         return Vista::Gaveta { itens };
     }
     if s.captura && !s.tela_cheia {
-        return Vista::Captura; // também por cima de uma janela: some sozinha logo
+        return Vista::Captura { anotar: s.anotar }; // também por cima de uma janela: some sozinha logo
     }
     if s.tela_cheia || (s.coberta && !s.espiando) {
         return Vista::Escondida;
@@ -176,7 +180,7 @@ impl Vista {
             Vista::Compacta { .. } => (120.0, 34.0, 17.0),
             Vista::Midia { tempo: true, letra, .. } => (380.0, 176.0 + if letra { LETRA } else { 0.0 }, 30.0),
             Vista::Midia { .. } => (380.0, 150.0, 30.0),
-            Vista::Captura => (380.0, 108.0, 28.0),
+            Vista::Captura { .. } => (380.0, 108.0, 28.0),
             Vista::Gaveta { itens } => (380.0, 58.0 + itens.max(1) as f32 * 44.0, 28.0),
             Vista::Soltar => (530.0, 100.0, 28.0),
             Vista::Timer => (340.0, 100.0, 30.0),
@@ -198,7 +202,14 @@ impl Vista {
     pub fn expandida(self) -> bool {
         matches!(
             self,
-            Vista::Midia { .. } | Vista::Captura | Vista::Gaveta { .. } | Vista::Soltar | Vista::Timer | Vista::Relogio { .. } | Vista::Desempenho | Vista::Chamada
+            Vista::Midia { .. }
+                | Vista::Captura { .. }
+                | Vista::Gaveta { .. }
+                | Vista::Soltar
+                | Vista::Timer
+                | Vista::Relogio { .. }
+                | Vista::Desempenho
+                | Vista::Chamada
         )
     }
 }
@@ -216,6 +227,7 @@ pub enum Acao {
     /// A capa: as cores dela em tudo, ou de volta ao normal.
     Capa,
     AbrirCaptura,
+    AnotarCaptura,
     PastaDaCaptura,
     ExcluirCaptura,
     AbrirGaveta,
@@ -270,11 +282,14 @@ pub fn botoes(v: Vista) -> Vec<(Rect, Acao)> {
             }
             b
         }
-        Vista::Captura => vec![
-            (miniatura(), Acao::AbrirCaptura),
-            (rect(170.0, h - 14.0 - 30.0, 92.0, 30.0), Acao::PastaDaCaptura),
-            (rect(270.0, h - 14.0 - 30.0, 92.0, 30.0), Acao::ExcluirCaptura),
-        ],
+        Vista::Captura { anotar } => {
+            let n = if anotar { 3 } else { 2 };
+            let c = rect(170.0, h - 14.0 - 30.0, 194.0, 30.0).columns(n, 6.0);
+            let mut b = vec![(miniatura(), Acao::AbrirCaptura)];
+            b.extend(anotar.then(|| (c[0], Acao::AnotarCaptura)));
+            b.extend([(c[n - 2], Acao::PastaDaCaptura), (c[n - 1], Acao::ExcluirCaptura)]);
+            b
+        }
         Vista::Relogio { apps } => {
             let mut b = vec![
                 (rect(w - 16.0 - 34.0, 31.0, 34.0, 34.0), Acao::Mixer),
@@ -422,7 +437,7 @@ mod testes {
     }
     #[test]
     fn captura_nao_atrapalha_jogo_nem_aviso() {
-        assert_eq!(v(|_, s| (s.captura, s.coberta) = (true, true)), Vista::Captura);
+        assert_eq!(v(|_, s| (s.captura, s.coberta) = (true, true)), Vista::Captura { anotar: false });
         assert_eq!(v(|_, s| (s.captura, s.tela_cheia) = (true, true)), Vista::Escondida);
         assert_eq!(v(|_, s| (s.captura, s.aviso) = (true, Some(Aviso::Volume))), Vista::Aviso(Aviso::Volume));
     }
@@ -560,7 +575,8 @@ mod testes {
             Vista::Aviso(Aviso::Alarme),
             Vista::Aviso(Aviso::Travou),
             Vista::Aviso(Aviso::Acabando),
-            Vista::Captura,
+            Vista::Captura { anotar: false },
+            Vista::Captura { anotar: true },
             Vista::Timer,
             Vista::Relogio { apps: 0 },
             Vista::Relogio { apps: 3 },

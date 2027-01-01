@@ -33,6 +33,7 @@ pub const TECLA_LANCADOR: usize = 2;
 pub const TECLA_TEXTO: usize = 3;
 pub const TECLA_COR: usize = 4;
 pub const TECLA_MICROFONE: usize = 5;
+pub const TECLA_ANOTAR: usize = 6;
 /// Com Alt+Shift: o número, a tecla e o que ela faz.
 pub const TECLAS_DO_MOSAICO: [(usize, u16, Tecla); 6] = [
     (11, VK_RETURN.0, Tecla::Principal),
@@ -172,7 +173,7 @@ impl Par {
             receber_em(toque);
             let _ = AddClipboardFormatListener(toque);
             let _ = RegisterHotKey(Some(toque), TECLA_GAVETA as i32, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_V.0 as u32);
-            for (id, tecla) in [(TECLA_TEXTO, VK_T), (TECLA_COR, VK_C), (TECLA_MICROFONE, VK_M)] {
+            for (id, tecla) in [(TECLA_TEXTO, VK_T), (TECLA_COR, VK_C), (TECLA_MICROFONE, VK_M), (TECLA_ANOTAR, VK_P)] {
                 let _ = RegisterHotKey(Some(toque), id as i32, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, tecla.0 as u32);
             }
             let _ = RegisterShellHookWindow(toque);
@@ -195,7 +196,7 @@ impl Par {
     }
     /// Antes de criar outro par: a tecla só pode ser de uma janela por vez.
     pub fn largar_tecla(&self) {
-        for id in [TECLA_GAVETA, TECLA_LANCADOR, TECLA_TEXTO, TECLA_COR, TECLA_MICROFONE]
+        for id in [TECLA_GAVETA, TECLA_LANCADOR, TECLA_TEXTO, TECLA_COR, TECLA_MICROFONE, TECLA_ANOTAR]
             .into_iter()
             .chain(TECLAS_DO_MOSAICO.iter().map(|t| t.0))
         {

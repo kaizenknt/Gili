@@ -374,7 +374,11 @@ fn clima_de(cidade: &str) -> Option<Ceu> {
     Some(achado)
 }
 /// Uma página por HTTPS, em texto.
-pub fn baixar(servidor: PCWSTR, caminho: &str) -> Option<String> {
+pub fn baixar(servidor: impl Param<PCWSTR>, caminho: &str) -> Option<String> {
+    String::from_utf8(baixar_bytes(servidor, caminho, 1_500_000)?).ok()
+}
+/// Qualquer arquivo por HTTPS. O que passar de `maior` é cortado.
+pub fn baixar_bytes(servidor: impl Param<PCWSTR>, caminho: &str, maior: usize) -> Option<Vec<u8>> {
     struct Aberto(*mut core::ffi::c_void);
     impl Drop for Aberto {
         fn drop(&mut self) {
@@ -398,16 +402,16 @@ pub fn baixar(servidor: PCWSTR, caminho: &str) -> Option<String> {
         WinHttpSendRequest(pedido.0, None, None, 0, 0, 0).ok()?;
         WinHttpReceiveResponse(pedido.0, std::ptr::null_mut()).ok()?;
         let mut tudo = vec![];
-        let mut parte = [0u8; 4096];
+        let mut parte = [0u8; 16384];
         loop {
             let mut n = 0;
             WinHttpReadData(pedido.0, parte.as_mut_ptr() as _, parte.len() as u32, &mut n).ok()?;
-            if n == 0 || tudo.len() > 1_500_000 {
+            if n == 0 || tudo.len() > maior {
                 break;
             }
             tudo.extend_from_slice(&parte[..n as usize]);
         }
-        String::from_utf8(tudo).ok()
+        Some(tudo)
     }
 }
 

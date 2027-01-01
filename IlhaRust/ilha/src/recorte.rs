@@ -217,7 +217,7 @@ unsafe fn ler((l, t, r, b): (i32, i32, i32, i32)) -> Result<String> {
 }
 pub const SEM_IDIOMA: &str = "\u{0}";
 
-unsafe fn fotografar((x, y, w, h): (i32, i32, i32, i32), (dw, dh): (i32, i32)) -> Result<Vec<u8>> {
+pub unsafe fn fotografar((x, y, w, h): (i32, i32, i32, i32), (dw, dh): (i32, i32)) -> Result<Vec<u8>> {
     let tela = GetDC(None);
     let dc = CreateCompatibleDC(Some(tela));
     let info = BITMAPINFO {

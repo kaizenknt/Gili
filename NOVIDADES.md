@@ -3,6 +3,12 @@
 O que estiver na primeira lista aparece na Central quando a versão sai.
 
 ## Agora
+- Anotar o print: Ctrl+Alt+P, escolha um pedaço da tela e risque por cima: seta, caixa, caneta, marca-texto, texto, números em ordem e borrão para esconder senhas. Enter copia. Também no botão Anotar, quando você tira um print comum.
+- Quadros para o papel de parede: no Iniciar, escreva quadros. São pinturas de domínio público do Museu de Arte de Cleveland, em seis temas, em alta qualidade.
+- Widgets soltos na tela se inclinam para o mouse, com uma luz por cima. Os cantos deles também ficaram limpos, sem a sombra cortada.
+- Seu visual num código: botão direito na ilha, Ajustes da ilha, Compartilhar o visual. Mande para um amigo; quem recebe copia e escolhe Usar o código copiado. Dá para voltar ao de antes.
+
+## Versão 103
 - No Iniciar, mande no PC escrevendo: desligar em 30 min, desligar às 23:30, não dormir 2h, volume 40, brilho 60, modo escuro. No último minuto a ilha conta os segundos, com o botão Cancelar.
 - Copiados: botão direito num item para fixar em cima ou colar de outro jeito (MAIÚSCULAS, numa linha só, sem linhas repetidas...). Os fixados continuam depois de reiniciar.
 - Sempre no topo: botão direito num app aberto, no dock ou na barra, e a janela fica por cima das outras.

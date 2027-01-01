@@ -16,8 +16,10 @@ pub const PAINEL: &str = "painel:";
 pub const AR: &str = "ar:";
 /// Começo do que é uma ordem para o PC (pc.rs); depois vem o que foi escrito.
 pub const PC: &str = "pc:";
+/// Um visual copiado de alguém (visual.rs).
+pub const VISUAL: &str = "gili-1:";
 /// O que se acha pela busca sem ocupar lugar em menu nenhum.
-const PAINEIS: [(&str, &str, &str); 13] = [
+const PAINEIS: [(&str, &str, &str); 15] = [
     ("PC travado: fechar programa", "socorro nao responde congelou lento processos forcar", "socorro"),
     ("Mandar para o celular", "receber enviar arquivo telefone android iphone qr foto", "celular"),
     ("Quem está usando um arquivo", "nao apaga aberto em outro programa excluir", "quem"),
@@ -29,6 +31,8 @@ const PAINEIS: [(&str, &str, &str); 13] = [
     ("Jogos e desempenho", "fps medidor", "jogos"),
     ("Tarefas", "lista afazeres", "tarefas"),
     ("Notas", "anotar bloco", "notas"),
+    ("Capturar e anotar", "print captura tela seta texto borrar desenhar", "anotar"),
+    ("Quadros para o papel de parede", "galeria museu pintura fundo arte", "galeria"),
     ("Hertz e monitores", "tela hz taxa atualizacao duplicar estender segundo", "telas"),
     (
         "Desligar depois ou não dormir",
@@ -107,6 +111,10 @@ pub fn primeiros(texto: &str) -> Vec<App> {
             (h, m) => format!("Timer de {h} h {m} min"),
         };
         l.push(App::novo(nome, format!("{TIMER}{m}")));
+    }
+    if crate::visual::ler(texto).is_some() {
+        l.push(App::novo("Usar este visual", texto.trim().to_string()));
+        return l;
     }
     if let Some(o) = crate::pc::entender(texto) {
         l.push(App::novo(crate::pc::nome(o), format!("{PC}{}", texto.trim())));
@@ -191,6 +199,9 @@ pub fn glifo(comando: &str) -> Option<char> {
         c if c.starts_with(QR) => Some('\u{ED14}'),
         c if c.starts_with(PC) => crate::pc::entender(&c[PC.len()..]).map(crate::pc::glifo),
         c if c.starts_with(AR) || c == "painel:ar" => Some('\u{E9CA}'),
+        "painel:anotar" => Some('\u{E70F}'),
+        "painel:galeria" => Some('\u{E91B}'),
+        c if c.starts_with(VISUAL) => Some('\u{E790}'),
         "painel:telas" => Some('\u{E7F4}'),
         "painel:energia" => Some('\u{E7E8}'),
         c if c.starts_with(PAINEL) => Some('\u{E8A9}'),

@@ -195,3 +195,18 @@ pub unsafe fn pixels(imagem: &IWICBitmapSource) -> Result<Capa> {
     imagem.CopyPixels(std::ptr::null(), w * 4, &mut pixels)?;
     Ok(Capa { w, h, pixels })
 }
+
+/// Uma imagem que veio da internet, reduzida para `largura`.
+pub unsafe fn reduzida(bytes: &[u8], largura: u32) -> Result<Capa> {
+    let f = fabrica()?;
+    let s = f.CreateStream()?;
+    s.InitializeFromMemory(bytes)?;
+    let q = f.CreateDecoderFromStream(&s, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?.GetFrame(0)?;
+    let (mut w, mut h) = (0, 0);
+    q.GetSize(&mut w, &mut h)?;
+    let k = (largura as f32 / w.max(1) as f32).min(1.0);
+    let lado = |v: u32| ((v as f32 * k) as u32).max(1);
+    let menor = f.CreateBitmapScaler()?;
+    menor.Initialize(&q, lado(w), lado(h), WICBitmapInterpolationModeFant)?;
+    pixels(&menor.cast()?)
+}

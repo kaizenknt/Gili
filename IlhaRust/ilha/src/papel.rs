@@ -447,7 +447,7 @@ unsafe fn gravar(arquivo: &str, imagem: Option<Capa>, preencher: bool) -> Result
     modos::por_papel_agora(&destino.to_string_lossy());
     Ok(())
 }
-unsafe fn em_png(destino: &Path, c: &Capa) -> Result<()> {
+pub unsafe fn em_png(destino: &Path, c: &Capa) -> Result<()> {
     let fabrica = icones::fabrica()?;
     let s = fabrica.CreateStream()?;
     s.InitializeFromFilename(&HSTRING::from(destino), GENERIC_WRITE.0)?;

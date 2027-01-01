@@ -1,9 +1,11 @@
 //! Um widget solto na tela: tirado do dock, fica onde a pessoa largou, sempre à mostra. Cada um tem a própria janela.
 //! Quem sabe o que ele mostra e o que fazer com os cliques é o dock.
 use crate::evento::{enviar, Evento, NoDock, NoSolto};
-use smooth_compose::glass::fade;
+use smooth_compose::glass::{fade, go, scale};
+use smooth_compose::play::light;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
-use smooth_shapes::color::Palette;
+use smooth_motion::Spring;
+use smooth_shapes::color::{Color, Palette};
 use smooth_shapes::rect;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -17,7 +19,14 @@ use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
-use windows_numerics::Vector3;
+use windows::UI::Composition::{ContainerVisual, SpriteVisual};
+use windows_numerics::{Matrix4x4, Vector2, Vector3};
+
+/// O raio da luz que segue o mouse, em pixels.
+const LUZ: f32 = 150.0;
+fn v3(x: f32, y: f32) -> Vector3 {
+    Vector3 { X: x, Y: y, Z: 0.0 }
+}
 
 thread_local!(static DENTRO: Cell<isize> = const { Cell::new(0) });
 
@@ -69,6 +78,10 @@ pub struct Solto<C> {
     pub janela: HWND,
     _alvo: DesktopWindowTarget,
     vidro: Glass,
+    /// Dá a perspectiva ao que está dentro; e os dois eixos em que ele inclina.
+    plano: ContainerVisual,
+    giros: [ContainerVisual; 2],
+    luz: SpriteVisual,
     pub desenho: Layer,
     pub disco: Option<crate::vivo::DiscoBotao>,
     pub chave: String,
@@ -111,16 +124,32 @@ impl<C> Solto<C> {
                 vidro.content.Children()?.InsertAtTop(&desenho.visual)?;
                 vidro.style(&roupa.0, &roupa.1)?;
                 vidro.show()?;
-                alvo.SetRoot(&vidro.root)?;
-                Ok((alvo, vidro, desenho))
+                let c = &gfx.compositor;
+                let (plano, giros) = (c.CreateContainerVisual()?, [c.CreateContainerVisual()?, c.CreateContainerVisual()?]);
+                for (g, eixo) in giros.iter().zip([v3(1.0, 0.0), v3(0.0, 1.0)]) {
+                    g.SetRotationAxis(eixo)?;
+                }
+                let luz = c.CreateSpriteVisual()?;
+                luz.SetBrush(&light(c, Color::WHITE.alpha(0.17))?)?;
+                luz.SetSize(Vector2 { X: LUZ * 2.0, Y: LUZ * 2.0 })?;
+                luz.SetOpacity(0.0)?;
+                vidro.content.Children()?.InsertAtTop(&luz)?;
+                giros[1].Children()?.InsertAtTop(&vidro.root)?;
+                giros[0].Children()?.InsertAtTop(&giros[1])?;
+                plano.Children()?.InsertAtTop(&giros[0])?;
+                alvo.SetRoot(&plano)?;
+                Ok((alvo, vidro, desenho, plano, giros, luz))
             };
-            let (alvo, vidro, desenho) = partes().inspect_err(|_| {
+            let (alvo, vidro, desenho, plano, giros, luz) = partes().inspect_err(|_| {
                 let _ = DestroyWindow(j);
             })?;
             Ok(Solto {
                 janela: j,
                 _alvo: alvo,
                 vidro,
+                plano,
+                giros,
+                luz,
                 desenho,
                 disco: None,
                 chave,
@@ -156,6 +185,22 @@ impl<C> Solto<C> {
         }
         (self.lugar.2, self.lugar.3, self.k, self.raio) = (w, h, k, raio);
         let (lw, lh) = (w as f32, h as f32);
+        for v in std::iter::once(&self.plano).chain(&self.giros) {
+            v.SetSize(Vector2 { X: lw, Y: lh })?;
+            v.SetCenterPoint(v3(lw / 2.0, lh / 2.0))?;
+        }
+        // Visto do meio, de uma distância de três vezes o lado maior
+        let longe = lw.max(lh) * 3.0;
+        self.plano.SetTransformMatrix(Matrix4x4 {
+            M11: 1.0,
+            M22: 1.0,
+            M33: 1.0,
+            M31: -lw / 2.0 / longe,
+            M32: -lh / 2.0 / longe,
+            M34: -1.0 / longe,
+            M44: 1.0,
+            ..Default::default()
+        })?;
         self.vidro.resize_overlay(lw, lh)?;
         self.vidro.move_to(
             Shape {
@@ -189,6 +234,24 @@ impl<C> Solto<C> {
         }
         let _ = unsafe { ShowWindow(self.janela, if sim { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
         Ok(())
+    }
+    /// Olha para o mouse, que está neste ponto dela; `None` quando ele saiu: volta a ficar reto.
+    pub fn olhar(&self, mouse: Option<(i32, i32)>) -> Result<()> {
+        let (w, h) = (self.lugar.2.max(1) as f32, self.lugar.3.max(1) as f32);
+        let (dx, dy) = mouse.map_or((0.0, 0.0), |(x, y)| {
+            ((x as f32 / w * 2.0 - 1.0).clamp(-1.0, 1.0), (y as f32 / h * 2.0 - 1.0).clamp(-1.0, 1.0))
+        });
+        // Um comprido gira menos no lado comprido, para a beirada não sair da janela
+        let solta = Some(Spring::new(11.0, 0.85));
+        for (g, angulo) in self.giros.iter().zip([-dy * 7.0 * (w / h).min(1.0), dx * 7.0 * (h / w).min(1.0)]) {
+            go(g, h!("RotationAngleInDegrees"), None, angulo, solta, Duration::ZERO)?;
+        }
+        let tamanho = if mouse.is_some() { 0.965 } else { 1.0 };
+        scale(&self.giros[0], None, tamanho, solta, Duration::ZERO)?;
+        if let Some((x, y)) = mouse {
+            self.luz.SetOffset(v3(x as f32 - LUZ, y as f32 - LUZ))?;
+        }
+        fade(&self.luz, None, if mouse.is_some() { 1.0 } else { 0.0 }, Duration::from_millis(220), Duration::ZERO)
     }
     pub fn visivel(&self) -> bool {
         self.visivel

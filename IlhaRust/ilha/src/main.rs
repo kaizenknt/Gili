@@ -7,6 +7,7 @@ mod abertas;
 mod ajudante;
 mod alternador;
 mod animar;
+mod anotar;
 mod apps;
 mod ar;
 mod arquivos;
@@ -32,8 +33,10 @@ mod dock;
 mod energia;
 mod espiar;
 mod evento;
+mod folha;
 mod fotos;
 mod fps;
+mod galeria;
 mod horario;
 mod icone_direto;
 mod icones;
@@ -89,6 +92,7 @@ mod uso;
 mod util;
 mod vigia;
 mod vigias;
+mod visual;
 mod vivo;
 mod voo;
 
@@ -217,6 +221,9 @@ const M_TOMAR: usize = 98;
 const M_PALCO: usize = 6690;
 const M_ENERGIA: usize = 6691;
 const M_TELA: usize = 6692;
+const M_CODIGO: usize = 6693;
+const M_USAR_CODIGO: usize = 6694;
+const M_VOLTAR_VISUAL: usize = 6695;
 const M_PALAVRA: usize = 99;
 const M_CODIGOS: usize = 96;
 const M_USO: usize = 97;
@@ -1346,6 +1353,9 @@ impl App {
         let agora = agora.and_then(|(pid, area)| {
             let caminho = programas::caminho(pid)?;
             let tela = janelas::telas().into_iter().find(|t| cobre_tudo(area, t.area))?;
+            if std::env::current_exe().is_ok_and(|eu| nucleo::dock::igual(&eu.to_string_lossy(), &caminho)) {
+                return None; // outra cópia nossa: a captura, a galeria, o papel de parede
+            }
             // O turbo automático sempre valeu para qualquer tela cheia, mas vídeo e navegador não são jogos
             e_jogo(&caminho).then_some((pid, caminho, tela))
         });
@@ -1741,10 +1751,11 @@ impl App {
                 }
             }
             Acao::Progresso => {} // pula quando se solta, em Evento::Soltou
-            Acao::AbrirCaptura | Acao::PastaDaCaptura | Acao::ExcluirCaptura => {
+            Acao::AbrirCaptura | Acao::PastaDaCaptura | Acao::ExcluirCaptura | Acao::AnotarCaptura => {
                 let Some(arquivo) = self.captura.clone() else { return Ok(()) };
                 match a {
                     Acao::AbrirCaptura => util::executar(&arquivo, "", false),
+                    Acao::AnotarCaptura => anotar::abrir(Some(&arquivo)),
                     Acao::PastaDaCaptura => util::executar("explorer.exe", &format!("/select,\"{arquivo}\""), false),
                     _ => capturas::excluir(arquivo),
                 }
@@ -2045,6 +2056,10 @@ impl App {
         self.dados.baixado = None;
         self.atualizar(false)
     }
+    /// O último texto copiado, se é o código de um visual.
+    fn visual_copiado(&self) -> Option<String> {
+        copiar::texto_de_agora(self.par.toque).filter(|t| nucleo::visual::ler(t).is_some())
+    }
     /// O botão direito num item copiado.
     fn menu_do_item(&mut self, i: u8) -> Result<()> {
         const JEITO: usize = 10;
@@ -2137,6 +2152,14 @@ impl App {
             let linhas = apps.iter().enumerate().map(|(i, e)| Item::Texto(M_APPS + i, nome(e), true));
             ajustes.push(Item::Grupo("Programas na ilha", linhas.collect()));
         }
+        let mut codigo = vec![
+            Item::Opcao(M_CODIGO, "Copiar o código do meu visual", true),
+            Item::Opcao(M_USAR_CODIGO, "Usar o código copiado", self.visual_copiado().is_some()),
+        ];
+        if visual::anterior().is_some() {
+            codigo.push(Item::Opcao(M_VOLTAR_VISUAL, "Voltar ao visual de antes", true));
+        }
+        ajustes.push(Item::Grupo("Compartilhar o visual", codigo));
         ajustes.extend([Item::Linha, Item::Opcao(M_FECHAR, "Fechar a ilha", true)]);
         // O que se faz com um clique em cima; o resto, por assunto. O painel abre clicando na ilha
         let itens = [
@@ -2207,6 +2230,16 @@ impl App {
                 let sim = !self.cfg.alt_tab_proprio;
                 util::mudar_json(|v| v["AltTabProprio"] = sim.into());
             }
+            M_CODIGO => {
+                copiar::copiar(self.par.toque, &visual::meu());
+                self.dizer_com(Some('\u{E790}'), "Código copiado: é só mandar".into())?;
+            }
+            M_USAR_CODIGO => {
+                if let Some(c) = self.visual_copiado() {
+                    visual::usar(&c);
+                }
+            }
+            M_VOLTAR_VISUAL => visual::voltar(),
             M_ENERGIA => util::pedir(Comando::Energia),
             M_TELA => util::pedir(Comando::Telas),
             M_MIXER => util::pedir(Comando::Mixer),
@@ -2537,6 +2570,16 @@ impl App {
             Evento::Atalho(janelas::TECLA_LANCADOR) | Evento::Iniciar => self.alternar_inicio()?,
             Evento::Atalho(janelas::TECLA_TEXTO) => self.recortar(Oque::Texto),
             Evento::Atalho(janelas::TECLA_COR) => self.recortar(Oque::Cor),
+            Evento::Atalho(janelas::TECLA_ANOTAR) => {
+                self.fechar_painel();
+                // O painel ainda está sumindo, e não é para sair na foto
+                let espera = if self.saindo.is_empty() { 0 } else { 180 };
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(espera));
+                    anotar::abrir(None);
+                });
+            }
+            Evento::Visual(recado) => self.dizer_com(Some('\u{E790}'), recado.into())?,
             Evento::Atalho(janelas::TECLA_MICROFONE) => self.silenciar()?,
             Evento::Foco(minutos) => self.alternar_foco(minutos)?,
             Evento::Pc(o) => self.ordenar(o)?,
@@ -2843,7 +2886,7 @@ impl App {
                     1 => ultimo.rsplit('\\').next().map(String::from),
                     n => Some(format!("{n} arquivos")),
                 };
-                (self.dados.convertido, self.dados.captura) = (true, None);
+                (self.dados.convertido, self.dados.captura, self.sit.anotar) = (true, None, false);
                 self.captura = Some(ultimo);
                 self.sit.captura = true;
                 self.par.alarme(CAPTURA, 8000);
@@ -2864,7 +2907,7 @@ impl App {
                 self.captura = Some(arquivo);
                 self.dados.captura = Some(Bitmap::new(imagem.w, imagem.h, imagem.pixels));
                 self.dados.baixado = None;
-                self.sit.captura = true;
+                (self.sit.captura, self.sit.anotar) = (true, true);
                 self.par.alarme(CAPTURA, 7000);
                 self.atualizar(true)?;
             }
@@ -2873,6 +2916,7 @@ impl App {
                 self.dados.baixado = arquivo.rsplit('\\').next().map(String::from);
                 self.dados.convertido = false;
                 self.captura = Some(arquivo);
+                self.sit.anotar = imagem.is_some();
                 self.dados.captura = imagem.map(|i| Bitmap::new(i.w, i.h, i.pixels));
                 self.sit.captura = true;
                 self.par.alarme(CAPTURA, 8000);
@@ -3322,6 +3366,8 @@ fn main() {
         || espiar::ser(&argumentos)
         || fotos::ser(&argumentos)
         || papel::ser(&argumentos)
+        || anotar::ser(&argumentos)
+        || galeria::ser(&argumentos)
     {
         return;
     }

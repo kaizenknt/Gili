@@ -268,6 +268,40 @@ impl<'a> Painter<'a> {
             Some(g)
         }
     }
+    /// A line through these points, with round ends. A single point is a dot.
+    pub fn line(&self, points: &[(f32, f32)], width: f32, col: Color) {
+        let Some(first) = points.first() else { return };
+        if points.len() == 1 {
+            return self.circle(first.0, first.1, width / 2.0, col);
+        }
+        let g = self.path(|s| unsafe {
+            s.SetSegmentFlags(D2D1_PATH_SEGMENT_FORCE_ROUND_LINE_JOIN);
+            s.BeginFigure(v2(first.0, first.1), D2D1_FIGURE_BEGIN_HOLLOW);
+            // Through the middle of each pair, so a fast hand does not leave corners
+            for p in points.windows(3) {
+                let (b, next) = (p[1], p[2]);
+                s.AddQuadraticBezier(&D2D1_QUADRATIC_BEZIER_SEGMENT { point1: v2(b.0, b.1), point2: v2((b.0 + next.0) / 2.0, (b.1 + next.1) / 2.0) });
+            }
+            let last = points[points.len() - 1];
+            s.AddLine(v2(last.0, last.1));
+            s.EndFigure(D2D1_FIGURE_END_OPEN);
+        });
+        if let (Some(g), Some(b)) = (g, self.brush(col)) {
+            unsafe { self.dc.DrawGeometry(&g, &b, width, &self.gfx.shared.round) }
+        }
+    }
+    /// A filled shape with these corners.
+    pub fn shape(&self, points: &[(f32, f32)], col: Color) {
+        let Some(first) = points.first() else { return };
+        let g = self.path(|s| unsafe {
+            s.BeginFigure(v2(first.0, first.1), D2D1_FIGURE_BEGIN_FILLED);
+            points[1..].iter().for_each(|p| s.AddLine(v2(p.0, p.1)));
+            s.EndFigure(D2D1_FIGURE_END_CLOSED);
+        });
+        if let (Some(g), Some(b)) = (g, self.brush(col)) {
+            unsafe { self.dc.FillGeometry(&g, &b, None) }
+        }
+    }
     /// An arc from twelve o'clock, clockwise; `from` and `to` in 0..=1.
     #[allow(clippy::too_many_arguments)]
     pub fn arc(&self, x: f32, y: f32, radius: f32, width: f32, from: f32, to: f32, col: Color) {

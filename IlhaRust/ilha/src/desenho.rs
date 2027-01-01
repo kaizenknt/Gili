@@ -221,7 +221,7 @@ pub fn pintar(p: &mut Painter, v: Vista, d: &Dados, c: &Cores, sobre: Sobre) {
                 );
             }
         }
-        Vista::Captura => {
+        Vista::Captura { .. } => {
             let r = miniatura();
             p.fill(r, 10.0, c.capa_vazia);
             let largura = w - 170.0 - 16.0;
@@ -560,9 +560,13 @@ fn botao(p: &Painter, r: Rect, acao: Acao, d: &Dados, c: &Cores, mouse: Option<b
             }
             return;
         }
-        Acao::PastaDaCaptura | Acao::ExcluirCaptura => {
+        Acao::PastaDaCaptura | Acao::ExcluirCaptura | Acao::AnotarCaptura => {
             p.fill(r, r.h / 2.0, fundo.unwrap_or(c.sobre));
-            let texto = if acao == Acao::PastaDaCaptura { "Pasta" } else { "Excluir" };
+            let texto = match acao {
+                Acao::AnotarCaptura => "Anotar",
+                Acao::PastaDaCaptura => "Pasta",
+                _ => "Excluir",
+            };
             return p.text(texto, r, em(Align::Center, t(13.0, 400, c.texto)));
         }
         Acao::CopiarCodigo => {

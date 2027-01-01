@@ -16,7 +16,7 @@ use windows::Win32::UI::Shell::*;
 /// Largura da imagem reduzida, suficiente para telas com escala de 200%.
 const LARGURA: u32 = 320;
 
-fn pasta() -> Option<PathBuf> {
+pub fn pasta() -> Option<PathBuf> {
     unsafe {
         let p = SHGetKnownFolderPath(&FOLDERID_Screenshots, KF_FLAG_CREATE, None).ok()?;
         let s = p.to_string().ok();

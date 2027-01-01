@@ -540,10 +540,10 @@ impl Dock {
     /// O vidro do fundo e o dos widgets soltos, na cor do estilo.
     fn vestir(&mut self) -> Result<()> {
         for n in 0..self.na_tela.len() {
-            let roupa = self.roupa(&self.na_tela[n].visual)?;
+            let roupa = self.roupa(&self.na_tela[n].visual, true)?;
             self.na_tela[n].vestir(&roupa)?;
         }
-        let roupa = self.roupa("")?;
+        let roupa = self.roupa("", false)?;
         self.vidro.style(&roupa.0, &roupa.1)
     }
     /// Os mesmos vidros, mudando de cor aos poucos.
@@ -563,10 +563,15 @@ impl Dock {
         p.rim = if self.recebendo { c.texto } else { c.borda };
         (p, c.claro)
     }
-    fn roupa(&self, visual: &str) -> Result<(GlassStyle, Palette)> {
+    fn roupa(&self, visual: &str, solto: bool) -> Result<(GlassStyle, Palette)> {
         let (p, claro) = self.tinta(visual);
         let fundo = if self.transparente { Backdrop::Live } else { Backdrop::Solid };
-        let forca = if claro { 0.45 } else { 0.7 };
+        let forca = match (solto, claro) {
+            // A janela é do tamanho do widget: a sombra não caberia, só escureceria os quatro cantos
+            (true, _) => 0.0,
+            (_, true) => 0.45,
+            _ => 0.7,
+        };
         Ok((GlassStyle::new(&self.gfx, fundo, self.tela.escala, forca)?, p))
     }
     fn repintar(&mut self) {
@@ -909,12 +914,12 @@ impl Dock {
             let chave = format!("solto {}#{n}", w.raiz());
             let mut s = match antigos.iter().position(|s| s.chave == chave) {
                 Some(p) => antigos.swap_remove(p),
-                None => Solto::novo(&self.gfx, chave, i, w.visual.clone(), &self.roupa(&w.visual)?)?,
+                None => Solto::novo(&self.gfx, chave, i, w.visual.clone(), &self.roupa(&w.visual, true)?)?,
             };
             s.qual = i;
             if s.visual != w.visual {
                 s.visual = w.visual.clone();
-                s.vestir(&self.roupa(&w.visual)?)?;
+                s.vestir(&self.roupa(&w.visual, true)?)?;
             }
             let sem_lugar = (w.x, w.y) == (0, 0);
             let (tela, area) = if sem_lugar {
@@ -1907,6 +1912,9 @@ impl Dock {
         let botao = |x: i32, y: i32| self.botao_do_widget(i, (x as f32 / k - borda_do_solto(&tipo), y as f32 / k - borda_do_solto(&tipo)));
         match e {
             NoSolto::MouseMexeu(x, y) => {
+                if !self.dados.modo_leve {
+                    s.olhar(Some((x, y)))?;
+                }
                 if self
                     .aperto
                     .as_ref()
@@ -1932,7 +1940,10 @@ impl Dock {
                 let nova = Some((chave, botao(x, y)));
                 self.passar(nova)
             }
-            NoSolto::MouseSaiu => self.passar(None),
+            NoSolto::MouseSaiu => {
+                s.olhar(None)?;
+                self.passar(None)
+            }
             NoSolto::Apertou(x, y) => {
                 self.aperto = Some(Aperto { chave, x, y });
                 Ok(())
@@ -2143,7 +2154,7 @@ impl Dock {
         let saindo = fora && self.arrasto.as_ref().is_some_and(|a| a.solto.is_none());
         if saindo {
             // Saiu do dock agora: ganha a janela dele, e a peça some de lá
-            let mut s = Solto::novo(&self.gfx, format!("solto {}#0", w.raiz()), i, w.visual.clone(), &self.roupa(&w.visual)?)?;
+            let mut s = Solto::novo(&self.gfx, format!("solto {}#0", w.raiz()), i, w.visual.clone(), &self.roupa(&w.visual, true)?)?;
             let k = self.tela.escala * self.dados.fator();
             let como_solto = WidgetDock {
                 lado: Grupo::Solto.nome().into(),

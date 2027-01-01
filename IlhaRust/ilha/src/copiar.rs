@@ -47,6 +47,26 @@ unsafe fn particular() -> bool {
     nao
 }
 
+/// O texto que está copiado agora, seja de quem for.
+pub fn texto_de_agora(dona: HWND) -> Option<String> {
+    let _aberta = Aberta::abrir(dona)?;
+    unsafe { texto() }
+}
+unsafe fn texto() -> Option<String> {
+    if !tem(CF_UNICODETEXT.0 as u32) {
+        return None;
+    }
+    let g = HGLOBAL(GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?.0);
+    let p = GlobalLock(g) as *const u16;
+    if p.is_null() {
+        return None;
+    }
+    let t = std::slice::from_raw_parts(p, GlobalSize(g) / 2);
+    let fim = t.iter().position(|c| *c == 0).unwrap_or(t.len());
+    let texto = String::from_utf16_lossy(&t[..fim]);
+    let _ = GlobalUnlock(g);
+    Some(texto)
+}
 pub fn ler(dona: HWND) -> Vec<Item> {
     unsafe {
         if GetClipboardOwner().is_ok_and(|h| h == dona) {
@@ -67,20 +87,7 @@ pub fn ler(dona: HWND) -> Vec<Item> {
             };
             return (0..n).map(arquivo).collect();
         }
-        if !tem(CF_UNICODETEXT.0 as u32) {
-            return vec![];
-        }
-        let Ok(h) = GetClipboardData(CF_UNICODETEXT.0 as u32) else { return vec![] };
-        let g = HGLOBAL(h.0);
-        let p = GlobalLock(g) as *const u16;
-        if p.is_null() {
-            return vec![];
-        }
-        let t = std::slice::from_raw_parts(p, GlobalSize(g) / 2);
-        let fim = t.iter().position(|c| *c == 0).unwrap_or(t.len());
-        let texto = String::from_utf16_lossy(&t[..fim]);
-        let _ = GlobalUnlock(g);
-        vec![Item::Texto(texto)]
+        texto().map(Item::Texto).into_iter().collect()
     }
 }
 

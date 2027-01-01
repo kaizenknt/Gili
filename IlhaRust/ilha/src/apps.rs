@@ -36,11 +36,19 @@ pub fn abrir(a: &App, dona: windows::Win32::Foundation::HWND) {
     if let Some(t) = a.comando.strip_prefix(comandos::AR) {
         return crate::ar::pedir(t);
     }
+    if a.comando.starts_with(comandos::VISUAL) {
+        return crate::visual::usar(&a.comando);
+    }
     if let Some(o) = a.comando.strip_prefix(comandos::PC).and_then(nucleo::pc::entender) {
         return enviar(Evento::Pc(o));
     }
     if let Some(p) = a.comando.strip_prefix(comandos::PAINEL) {
         use crate::util::{pedir, Comando::*};
+        match p {
+            "anotar" => return crate::anotar::abrir(None),
+            "galeria" => return crate::galeria::abrir(),
+            _ => {}
+        }
         return pedir(match p {
             "tempo" => TempoDeTela,
             "alarmes" => Alarmes,

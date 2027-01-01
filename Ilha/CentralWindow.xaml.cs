@@ -779,7 +779,7 @@ public partial class CentralWindow : Window
         return CartaoDeImagem(Miniatura(estilo, 128, new CornerRadius(14, 14, 0, 0)), cabecalho, ativo);
     }
 
-    private async Task AtivarEstiloAsync(Estilo estilo)
+    internal async Task AtivarEstiloAsync(Estilo estilo)
     {
         LerDaTela();
         DefinirBotoesDeEstilo(false);

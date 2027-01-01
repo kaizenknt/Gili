@@ -6,6 +6,21 @@ public partial class App : Application
 {
     private Mutex? _instancia;
 
+    private async Task AtivarEstiloESairAsync(string id)
+    {
+        try
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            if (Ilha.Personalizacao.Estilos.Todos.FirstOrDefault(x => x.Id == id) is { } qual)
+                await new CentralWindow().AtivarEstiloAsync(qual);
+        }
+        catch (Exception ex)
+        {
+            Registro.Erro(ex);
+        }
+        Shutdown();
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -85,6 +100,14 @@ public partial class App : Application
         {
             Ilha.Personalizacao.SistemaVisual.AplicarModoEscolhido();
             Shutdown();
+            return;
+        }
+
+        // "Ilha.exe --estilo Mac" ativa um estilo sem mostrar nada (o código de um visual, na ilha).
+        int estilo = Array.FindIndex(e.Args, a => a.Equals("--estilo", StringComparison.OrdinalIgnoreCase));
+        if (estilo >= 0)
+        {
+            _ = AtivarEstiloESairAsync(estilo + 1 < e.Args.Length ? e.Args[estilo + 1] : "");
             return;
         }
 

@@ -120,6 +120,8 @@ pub enum Evento {
     Foco(u64),
     /// O que se mandou o PC fazer, escrevendo no Iniciar ou num painel.
     Pc(nucleo::pc::Ordem),
+    /// O visual de um código terminou de ser aplicado, ou não deu.
+    Visual(&'static str),
     /// A tela apagou ou o PC foi bloqueado; falso quando a pessoa volta.
     Ausente(bool),
     /// Uma janela passou a ficar por cima das outras: a ilha continua em cima dela.

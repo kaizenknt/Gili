@@ -1658,6 +1658,8 @@ impl Aberto {
                         "cor" => crate::evento::enviar(Evento::Recortar(Oque::Cor)),
                         "ar" => util::pedir(Comando::Ar),
                         "telas" => util::pedir(Comando::Telas),
+                        "anotar" => crate::evento::enviar(Evento::Atalho(janelas::TECLA_ANOTAR)),
+                        "galeria" => crate::galeria::abrir(),
                         "energia" => util::pedir(Comando::Energia),
                         "mixer" => util::pedir(Comando::Mixer),
                         "tempo" => util::pedir(Comando::TempoDeTela),
