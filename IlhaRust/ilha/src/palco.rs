@@ -10,7 +10,7 @@ use nucleo::letra::Linha;
 use nucleo::texto::faixa as tempo_de_musica;
 use smooth_compose::glass::{fade, go, ui_color};
 use smooth_compose::parts::glide;
-use smooth_compose::{Align, Bitmap, Gfx, Layer, TextStyle};
+use smooth_compose::{Align, Beat, Bitmap, Gfx, Layer, TextStyle};
 use smooth_motion::Spring;
 use smooth_shapes::color::Color;
 use smooth_shapes::{rect, Rect};
@@ -18,7 +18,6 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 use windows::core::*;
-use windows::Foundation::TimeSpan;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::UI::Composition::*;
 use windows_numerics::{Matrix4x4, Vector2, Vector3};
@@ -65,6 +64,7 @@ pub struct Palco {
     lado: f32,
     fundo: ContainerVisual,
     fundos: [Layer; 2],
+    girando: Option<Beat>,
     /// A capa e o que fica embaixo dela: juntas vão para o meio quando não há letra.
     coluna: ContainerVisual,
     giros: [ContainerVisual; 2],
@@ -204,6 +204,7 @@ impl Palco {
             lado,
             fundo,
             fundos,
+            girando: None,
             coluna,
             giros,
             capa,
@@ -316,24 +317,21 @@ impl Palco {
     }
     /// Os dois fundos giram devagar, um para cada lado. Parada a música, param também.
     fn mexer_fundo(&self) -> Result<()> {
-        let c = &self.gfx.compositor;
-        for (i, f) in self.fundos.iter().enumerate() {
-            if self.leve {
-                continue;
-            }
-            let a = c.CreateScalarKeyFrameAnimation()?;
-            let volta = [h!("this.StartingValue + 360"), h!("this.StartingValue - 360")][i];
-            a.InsertExpressionKeyFrameWithEasingFunction(1.0, volta, &c.CreateLinearEasingFunction()?)?;
-            a.SetDuration(TimeSpan {
-                Duration: [70, 110][i] * 10_000_000,
-            })?;
-            a.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
-            f.visual.StartAnimation(h!("RotationAngleInDegrees"), &a)?;
+        if self.leve {
+            return Ok(());
+        }
+        // Borrado e devagar assim, 15 passos por segundo bastam, e cada um custa a tela inteira
+        for (f, volta) in self.fundos.iter().zip(["Floor(p.t * 15) / 3", "Floor(p.t * 15) / -5"]) {
+            f.visual.StartAnimation(h!("RotationAngleInDegrees"), &self.gfx.on_beat(volta)?)?;
         }
         Ok(())
     }
     pub fn tempo(&mut self, t: Option<Tempo>) -> Result<()> {
         self.tempo = t;
+        let gira = !self.leve && t.is_some_and(|t| t.tocando);
+        if gira != self.girando.is_some() {
+            self.girando = gira.then(|| self.gfx.beat()).transpose()?;
+        }
         match t.is_some_and(|t| t.tocando) {
             true => self.q.alarme(PASSO, 500),
             false => self.q.desligar(PASSO),

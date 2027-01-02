@@ -1,18 +1,20 @@
 //! Os arquivos da pessoa, para a busca do Iniciar, em todos os discos. A lista fica no disco (`%AppData%\Ilha\lista`), um
 //! arquivo para as pastas dela (Documentos, Downloads...) e um para cada disco. Quem procura abre o arquivo onde ele
 //! está, sem copiar nada para a memória, e larga logo depois.
-//! As pastas da pessoa são relidas a cada vez que ela pesquisa; os discos inteiros, quando a lista deles está velha
-//! (quanto maior o disco, mais ela dura) ou quando a busca não achou nada. Com um jogo em tela cheia, a leitura espera.
+//! Depois de pronta, a cada vez que a pessoa pesquisa só se releem as pastas que mudaram, pelo diário do disco
+//! (diario.rs). Num disco sem diário (pendrive), ela é refeita quando está velha (quanto maior o disco, mais ela dura) ou
+//! quando a busca não achou nada. Com um jogo em tela cheia, a leitura de um disco inteiro espera.
+use crate::diario::{self, Marca};
 use crate::evento::{enviar, Evento};
 use crate::socorro::CHEIA;
-use nucleo::arquivos::{abrivel, do_windows, interessa, procurar, quanto_dura, so_por_cima, Lote};
+use nucleo::arquivos::{abrivel, copiar_sem, do_windows, interessa, nomes_em, papel_de, papel_do_filho, procurar, quanto_dura, so_por_cima, Lote, Papel};
 use nucleo::iniciar::App;
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use windows::core::{Owned, GUID, HSTRING};
 use windows::Win32::Foundation::{E_FAIL, GENERIC_READ};
 use windows::Win32::Storage::FileSystem::*;
@@ -24,14 +26,18 @@ use windows::Win32::UI::Shell::*;
 /// Quantos entram na lista, e até quando vale procurar mais.
 const MUITOS: usize = 40_000;
 const TEMPO: Duration = Duration::from_millis(2500);
-const FUNDO: u32 = 7;
 /// O mesmo para cada disco inteiro.
 const MUITOS_NOS_DISCOS: usize = 600_000;
 const TEMPO_NOS_DISCOS: Duration = Duration::from_secs(10 * 60);
-const FUNDO_NOS_DISCOS: u32 = 12;
-/// Até onde procurar o executável dentro da pasta de um programa ou jogo.
-const FUNDO_NOS_PROGRAMAS: u32 = 6;
+/// Mais pastas mudadas que isto, é melhor reler tudo.
+const MUITAS_MUDADAS: usize = 5000;
+/// De quanto em quanto uma lista em dia é refeita do zero, por garantia, e o mínimo entre duas correções da de um disco.
+const REFAZER: Duration = Duration::from_secs(7 * 24 * 3600);
+const ENTRE_CORRECOES: Duration = Duration::from_secs(30);
+/// Quanto o diário pode andar, em bytes, sem que se anote de novo até onde já foi lido.
+const ANOTAR: i64 = 2 << 20;
 const TEMPO_NOS_PROGRAMAS: Duration = Duration::from_secs(15);
+const TEMPO_DA_CORRECAO: Duration = Duration::from_secs(20);
 /// De quanto em quanto o que foi lido vai para o arquivo.
 const REMESSA: Duration = Duration::from_millis(600);
 /// O que pode ficar na memória antes disso, em bytes.
@@ -128,7 +134,7 @@ fn responder(e: &mut Estado) {
 // ---------------------------------------------------------------- os arquivos da lista
 
 const PERTO: &str = "pastas";
-fn nome_da_lista(disco: &std::path::Path) -> String {
+fn nome_da_lista(disco: &Path) -> String {
     disco.to_string_lossy().chars().take(1).collect()
 }
 fn arquivo(lista: &str, novo: bool) -> PathBuf {
@@ -198,7 +204,7 @@ fn discos() -> Vec<PathBuf> {
         .map(PathBuf::from)
         .collect()
 }
-fn chave(p: &std::path::Path) -> String {
+fn chave(p: &Path) -> String {
     p.to_string_lossy().trim_end_matches('\\').to_lowercase()
 }
 /// `procurando`: a busca não achou nada, e vale reler até uma lista recente.
@@ -218,115 +224,280 @@ fn ler(e: &mut Estado, procurando: bool) {
         if e.lendo.contains(&lista) {
             return; // ainda a da outra vez
         }
+        let marcas = Marcas::ler(&lista);
+        let velha = match &marcas {
+            _ if perto => true,
+            Some(m) => procurando || m.idade > ENTRE_CORRECOES,
+            None => {
+                let m = std::fs::metadata(arquivo(&lista, false)).ok();
+                let idade = m.and_then(|m| Some((m.modified().ok()?.elapsed().ok()?, m.len())));
+                idade.is_none_or(|(i, tamanho)| i > quanto_dura(if procurando { 0 } else { tamanho }))
+            }
+        };
+        if !velha {
+            return;
+        }
         e.lendo.push(lista.clone());
         let lidas = lidas.clone();
         std::thread::spawn(move || {
-            let certo = andar(&lista, raizes, &lidas, perto);
+            let o = Onde { lista, raizes, lidas, perto };
+            let feito = match marcas.and_then(|m| o.corrigir(m)) {
+                Some(f) => Ok(f),
+                None => o.refazer(),
+            };
             unsafe {
                 let _ = SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END);
                 // daqui em diante há quem espere
             }
             let mut e = estado();
-            e.lendo.retain(|l| *l != lista);
+            e.lendo.retain(|l| *l != o.lista);
             // Com a trava na mão ninguém está com a antiga aberta
-            if let Err(x) = certo.and_then(|_| std::fs::rename(arquivo(&lista, true), arquivo(&lista, false))) {
-                crate::util::anotar(&format!("lista de arquivos ({lista}): {x}"));
+            let certo = feito.and_then(|f| {
+                if f.mudou {
+                    std::fs::rename(arquivo(&o.lista, true), arquivo(&o.lista, false))?;
+                }
+                // Por último: se algo der errado antes, o pior é ler de novo o que já se sabia
+                f.marcas.map_or(Ok(()), |m| m.guardar(&o.lista))
+            });
+            if let Err(x) = certo {
+                crate::util::anotar(&format!("lista de arquivos ({}): {x}", o.lista));
             }
             responder(&mut e);
         });
     };
     comecar(PERTO.into(), pessoais.clone(), true);
     for d in discos().into_iter().filter(|d| !lidas.contains(&chave(d))) {
-        let lista = nome_da_lista(&d);
-        let velha = std::fs::metadata(arquivo(&lista, false)).ok().and_then(|m| {
-            let idade = m.modified().ok()?.elapsed().ok()?;
-            Some(idade > quanto_dura(if procurando { 0 } else { m.len() }))
-        });
-        if velha.unwrap_or(true) {
-            comecar(lista, vec![d], false);
-        }
+        comecar(nome_da_lista(&d), vec![d], false);
     }
 }
-/// As pastas de cima primeiro: se forem arquivos demais, os mais fundos é que ficam de fora.
-/// `lidas` são as pastas da pessoa, para não aparecerem duas vezes.
-fn andar(lista: &str, raizes: Vec<PathBuf>, lidas: &[String], perto: bool) -> std::io::Result<()> {
-    unsafe {
-        // Leitor de cartão vazio não pode abrir uma janela pedindo o disco
-        let _ = SetThreadErrorMode(SEM_FAILCRITICALERRORS, None);
-        if !perto {
-            // Com uma lista de antes para mostrar, não há pressa: o disco e o processador ficam para os outros
-            let ha = arquivo(lista, false).exists();
-            let _ = SetThreadPriority(GetCurrentThread(), if ha { THREAD_MODE_BACKGROUND_BEGIN } else { THREAD_PRIORITY_BELOW_NORMAL });
-        }
+
+/// Até onde o diário dos discos de uma lista já foi lido.
+struct Marcas {
+    /// Quando a lista foi feita do zero, em segundos.
+    feita: u64,
+    /// Há quanto tempo isto foi anotado.
+    idade: Duration,
+    discos: Vec<Marca>,
+    /// As pastas que a lista cobre e as que deixa de fora: mudando uma delas de lugar, a lista já não serve.
+    onde: String,
+}
+fn segundos() -> u64 {
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+impl Marcas {
+    fn arquivo(lista: &str) -> PathBuf {
+        crate::util::pasta().join("lista").join(format!("{lista}-diario.txt"))
     }
-    let (muitos, tempo, fundo_maximo) = if perto {
-        (MUITOS, TEMPO, FUNDO)
-    } else {
-        (MUITOS_NOS_DISCOS, TEMPO_NOS_DISCOS, FUNDO_NOS_DISCOS)
-    };
-    let mut fila: VecDeque<(PathBuf, u32)> = raizes.into_iter().map(|p| (p, 0)).collect();
-    // Os de dentro dos programas ficam para o fim, para não atrasar os arquivos da pessoa. Com o nome da pasta de cada um
-    let mut programas: VecDeque<(PathBuf, u32, Arc<str>)> = VecDeque::new();
-    let (mut inicio, mut remessa, mut novos) = (Instant::now(), Instant::now(), Lote::default());
-    let mut saida = std::fs::File::create(arquivo(lista, true))?;
-    let primeira = !arquivo(lista, false).exists();
-    while let Some((pasta, fundo)) = fila.pop_front() {
-        if novos.quantos() >= muitos || inicio.elapsed() > tempo {
-            break;
-        }
-        inicio += esperar_o_jogo();
-        if !perto && lidas.contains(&chave(&pasta)) {
-            continue;
-        }
-        let nome_da_pasta: Arc<str> = pasta.to_string_lossy().into();
-        let de_programas = !perto && so_por_cima(&nome_da_pasta);
-        for a in std::fs::read_dir(&pasta).into_iter().flatten().flatten() {
-            let Ok(tipo) = a.file_type() else { continue };
-            let nome = a.file_name().to_string_lossy().into_owned();
-            // Um atalho de pasta pode dar voltas
-            if tipo.is_symlink() || !interessa(&nome, tipo.is_dir()) {
-                continue;
-            }
-            if !perto && fundo == 0 && do_windows(&nome) {
-                continue;
-            }
-            novos.novo(&nome_da_pasta, &nome);
-            if tipo.is_dir() && de_programas {
-                programas.push_back((a.path(), 1, nome.as_str().into()));
-            } else if tipo.is_dir() && fundo < fundo_maximo {
-                fila.push_back((a.path(), fundo + 1));
-            }
-        }
-        entregar(&mut novos, &mut saida, &mut remessa, primeira)?;
+    fn ler(lista: &str) -> Option<Marcas> {
+        let a = Marcas::arquivo(lista);
+        let texto = std::fs::read_to_string(&a).ok().filter(|_| arquivo(lista, false).exists())?;
+        let mut linhas = texto.lines();
+        let m = Marcas {
+            feita: linhas.next()?.parse().ok()?,
+            idade: std::fs::metadata(&a).ok()?.modified().ok()?.elapsed().unwrap_or_default(),
+            onde: linhas.next()?.into(),
+            discos: linhas.map(Marca::de).collect::<Option<_>>()?,
+        };
+        (segundos().abs_diff(m.feita) < REFAZER.as_secs() && !m.discos.is_empty()).then_some(m)
     }
-    while let Some((pasta, fundo, dono)) = programas.pop_front() {
-        if inicio.elapsed() > tempo + TEMPO_NOS_PROGRAMAS {
-            break;
+    fn guardar(&self, lista: &str) -> std::io::Result<()> {
+        let discos = self.discos.iter().map(|d| d.texto() + "\n").collect::<String>();
+        std::fs::write(Marcas::arquivo(lista), format!("{}\n{}\n{discos}", self.feita, self.onde))
+    }
+}
+struct Feito {
+    /// Há um arquivo novo para pôr no lugar do outro.
+    mudou: bool,
+    marcas: Option<Marcas>,
+}
+/// O que uma lista cobre. `lidas` são as pastas da pessoa, para não aparecerem duas vezes.
+struct Onde {
+    lista: String,
+    raizes: Vec<PathBuf>,
+    lidas: Arc<Vec<String>>,
+    perto: bool,
+}
+impl Onde {
+    fn por_extenso(&self) -> String {
+        let raizes: Vec<String> = self.raizes.iter().map(|r| chave(r)).collect();
+        format!("{}|{}", raizes.join("|"), self.lidas.join("|"))
+    }
+    /// O ponto atual dos diários. Nada se algum disco não tem, ou se uma pasta é só um atalho para outro lugar: o diário
+    /// falaria dela com outro nome.
+    fn marcar(&self) -> Option<Marcas> {
+        let mut letras: Vec<char> = vec![];
+        for r in &self.raizes {
+            let certo = r.canonicalize().ok()?;
+            let nome = r.to_string_lossy();
+            if certo.to_string_lossy().trim_start_matches(r"\\?\").trim_end_matches('\\').to_lowercase() != chave(r) {
+                return None;
+            }
+            let letra = nome.chars().next()?.to_ascii_uppercase();
+            if !letras.contains(&letra) {
+                letras.push(letra);
+            }
         }
-        inicio += esperar_o_jogo();
-        let nome_da_pasta: Arc<str> = pasta.to_string_lossy().into();
-        // A biblioteca da Steam costuma ficar dentro de Arquivos de Programas: cada jogo dela é um programa
-        let de_programas = so_por_cima(&nome_da_pasta);
-        for a in std::fs::read_dir(&pasta).into_iter().flatten().flatten() {
-            let Ok(tipo) = a.file_type() else { continue };
-            let nome = a.file_name().to_string_lossy().into_owned();
-            if tipo.is_symlink() {
+        Some(Marcas {
+            feita: segundos(),
+            onde: self.por_extenso(),
+            idade: Duration::ZERO,
+            discos: letras.into_iter().map(diario::agora).collect::<Option<_>>()?,
+        })
+    }
+    /// Põe a lista em dia relendo só as pastas que mudaram. Nada, se só refazendo.
+    fn corrigir(&self, antes: Marcas) -> Option<Feito> {
+        let (mut discos, mut mudadas, mut andou) = (vec![], vec![], false);
+        let raizes: Vec<String> = self.raizes.iter().map(|r| r.to_string_lossy().into_owned()).collect();
+        if antes.onde != self.por_extenso() {
+            return None;
+        }
+        for d in &antes.discos {
+            let (nova, pastas) = diario::mexidas(d)?;
+            andou |= nova.ponto - d.ponto > ANOTAR;
+            discos.push(nova);
+            mudadas.extend(pastas.into_iter().filter_map(|p| Some((papel_de(&p, &raizes, &self.lidas, self.perto)?, p))));
+        }
+        let marcas = Marcas { discos, ..antes };
+        if mudadas.is_empty() {
+            return Some(Feito {
+                mudou: false,
+                marcas: andou.then_some(marcas),
+            });
+        }
+        if mudadas.len() > MUITAS_MUDADAS {
+            return None;
+        }
+        mudadas.sort_by_key(|m| m.1.len()); // as de fora antes das de dentro
+        let velha = unsafe { Vista::de(&arquivo(&self.lista, false)).ok()? };
+        let minuscula = |p: &str| p.trim_end_matches('\\').to_lowercase();
+        // Só a raiz de um disco termina em barra, e é assim que ela está na lista
+        let pastas: HashSet<String> = mudadas.iter().map(|m| m.1.to_lowercase()).collect();
+        let conhecidos = nomes_em(velha.texto(), &pastas);
+        let (mut feitas, mut com_tudo) = (HashSet::new(), HashSet::new());
+        let (mut saida, mut novos) = (std::fs::File::create(arquivo(&self.lista, true)).ok()?, Lote::default());
+        let prazo = Instant::now();
+        for (papel, pasta) in mudadas {
+            let p = pasta.to_lowercase();
+            if !feitas.insert(p.clone()) {
                 continue;
             }
-            if !tipo.is_dir() {
-                if abrivel(&nome) {
-                    novos.programa(&nome_da_pasta, &nome, &dono);
+            // Da pasta de um programa a lista não diz as subpastas: vai tudo de novo
+            let inteira = matches!(papel, Papel::Programa(..)) && !so_por_cima(&pasta);
+            let (base, antigos) = (minuscula(&pasta), conhecidos.get(&p));
+            let (mut fila, mut vistos) = (VecDeque::new(), HashSet::new());
+            let ha = listar(Path::new(&pasta), &papel, self.perto, &mut novos, |nome, dentro| {
+                let n = nome.to_lowercase();
+                if let Some(d) = dentro.filter(|_| inteira || !antigos.is_some_and(|a| a.contains(&n))) {
+                    com_tudo.insert(format!("{base}\\{n}"));
+                    fila.push_back(d);
                 }
-            } else if de_programas {
-                novos.novo(&nome_da_pasta, &nome);
-                programas.push_back((a.path(), 1, nome.as_str().into()));
-            } else if fundo < FUNDO_NOS_PROGRAMAS && interessa(&nome, true) {
-                programas.push_back((a.path(), fundo + 1, dono.clone()));
+                vistos.insert(n);
+            });
+            if inteira || !ha {
+                com_tudo.insert(base.clone());
+            }
+            let sumidos = antigos.into_iter().flatten().filter(|a| !vistos.contains(*a));
+            com_tudo.extend(sumidos.map(|a| format!("{base}\\{a}")));
+            // Uma pasta que acabou de aparecer vem com tudo o que tem dentro
+            while let Some((pasta, papel)) = fila.pop_front() {
+                if prazo.elapsed() > TEMPO_DA_CORRECAO {
+                    return None;
+                }
+                let nome = pasta.to_string_lossy().to_lowercase();
+                if self.lidas.contains(&nome) && !self.perto || !feitas.insert(nome) {
+                    continue;
+                }
+                listar(&pasta, &papel, self.perto, &mut novos, |_, dentro| fila.extend(dentro));
+                if novos.texto.len() > GRANDE {
+                    saida.write_all(novos.texto.as_bytes()).ok()?;
+                    novos.texto.clear();
+                }
             }
         }
-        entregar(&mut novos, &mut saida, &mut remessa, primeira)?;
+        saida.write_all(novos.texto.as_bytes()).ok()?;
+        let mut saida = std::io::BufWriter::with_capacity(GRANDE, saida);
+        copiar_sem(velha.texto(), &pastas, &com_tudo, &mut saida).ok()?;
+        saida.flush().ok()?;
+        Some(Feito {
+            mudou: true,
+            marcas: Some(marcas),
+        })
     }
-    saida.write_all(novos.texto.as_bytes())
+    /// As pastas de cima primeiro: se forem arquivos demais, os mais fundos é que ficam de fora.
+    fn refazer(&self) -> std::io::Result<Feito> {
+        let (lista, perto) = (&self.lista, self.perto);
+        let primeira = !arquivo(lista, false).exists();
+        unsafe {
+            // Leitor de cartão vazio não pode abrir uma janela pedindo o disco
+            let _ = SetThreadErrorMode(SEM_FAILCRITICALERRORS, None);
+            if !perto {
+                // Com uma lista de antes para mostrar, não há pressa: o disco e o processador ficam para os outros
+                let _ = SetThreadPriority(GetCurrentThread(), if primeira { THREAD_PRIORITY_BELOW_NORMAL } else { THREAD_MODE_BACKGROUND_BEGIN });
+            }
+        }
+        let marcas = self.marcar(); // antes de ler: o que mudar durante a leitura fica para a próxima
+        let (muitos, tempo) = if perto { (MUITOS, TEMPO) } else { (MUITOS_NOS_DISCOS, TEMPO_NOS_DISCOS) };
+        // Os de dentro dos programas ficam para o fim, para não atrasar os arquivos da pessoa
+        let (mut fila, mut programas) = (VecDeque::new(), VecDeque::new());
+        fila.extend(self.raizes.iter().map(|p| (p.clone(), Papel::Comum(0))));
+        let (mut inicio, mut remessa, mut novos) = (Instant::now(), Instant::now(), Lote::default());
+        let mut saida = std::fs::File::create(arquivo(lista, true))?;
+        loop {
+            let demais = novos.quantos() >= muitos || inicio.elapsed() > tempo;
+            let proxima = if demais { None } else { fila.pop_front() };
+            let (pasta, papel) = match proxima {
+                Some(p) => p,
+                None if inicio.elapsed() > tempo + TEMPO_NOS_PROGRAMAS => break,
+                None => match programas.pop_front() {
+                    Some(p) => p,
+                    None => break,
+                },
+            };
+            inicio += esperar_o_jogo();
+            if !perto && self.lidas.contains(&chave(&pasta)) {
+                continue;
+            }
+            listar(&pasta, &papel, perto, &mut novos, |_, dentro| match dentro {
+                Some(d) if matches!(d.1, Papel::Programa(..)) => programas.push_back(d),
+                d => fila.extend(d),
+            });
+            entregar(&mut novos, &mut saida, &mut remessa, primeira)?;
+        }
+        saida.write_all(novos.texto.as_bytes())?;
+        Ok(Feito { mudou: true, marcas })
+    }
+}
+/// Põe no lote o que interessa de uma pasta. `cada`: o nome, e para onde seguir se for uma pasta. Falso se ela não abre.
+fn listar(pasta: &Path, papel: &Papel, perto: bool, novos: &mut Lote, mut cada: impl FnMut(&str, Option<(PathBuf, Papel)>)) -> bool {
+    let Ok(itens) = std::fs::read_dir(pasta) else { return false };
+    let aqui = pasta.to_string_lossy();
+    // A biblioteca da Steam costuma ficar dentro de Arquivos de Programas: cada jogo dela é um programa
+    let de_programas = !perto && so_por_cima(&aqui);
+    for a in itens.flatten() {
+        let Ok(tipo) = a.file_type() else { continue };
+        if tipo.is_symlink() {
+            continue; // um atalho de pasta pode dar voltas
+        }
+        let nome = a.file_name().to_string_lossy().into_owned();
+        match papel {
+            Papel::Programa(_, dono) if !tipo.is_dir() => {
+                if abrivel(&nome) {
+                    novos.programa(&aqui, &nome, dono);
+                }
+            }
+            Papel::Programa(..) if de_programas => novos.novo(&aqui, &nome),
+            Papel::Programa(..) => {}
+            Papel::Comum(f) => {
+                if !interessa(&nome, tipo.is_dir()) || !perto && *f == 0 && do_windows(&nome) {
+                    continue;
+                }
+                novos.novo(&aqui, &nome);
+            }
+        }
+        let dentro = if tipo.is_dir() { papel_do_filho(&aqui, papel, &nome, perto) } else { None };
+        cada(&nome, dentro.map(|p| (a.path(), p)));
+    }
+    true
 }
 /// Com um jogo em tela cheia, o disco e o processador são dele. Devolve quanto esperou.
 fn esperar_o_jogo() -> Duration {

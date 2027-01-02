@@ -5,9 +5,10 @@ use crate::vivo::{Disco, Jeito, Letra};
 use nucleo::cores::Cores;
 use nucleo::estado::Vista;
 use nucleo::estado::ANDAMENTO;
-use smooth_compose::glass::{fade, go, scale, span, ui_color};
+use smooth_compose::glass::{fade, go, scale, ui_color};
 use smooth_compose::play::bloom;
-use smooth_compose::{Backdrop, Gfx, Glass, GlassStyle, Layer, Shape};
+use smooth_compose::pulse::ROUND;
+use smooth_compose::{Backdrop, Beat, Gfx, Glass, GlassStyle, Layer, Shape};
 use smooth_motion::Spring;
 use smooth_shapes::color::{Color, Palette};
 use smooth_shapes::{rect, Rect};
@@ -25,7 +26,8 @@ use windows_numerics::{Vector2, Vector3};
 pub const LARGURA: f32 = 560.0;
 pub const ALTURA: f32 = 460.0;
 
-const BARRAS: [u64; 4] = [420, 310, 520, 370];
+/// Quantas vezes cada barra sobe e desce numa volta do relógio de todos (pulse.rs).
+const BARRAS: [u32; 4] = [429, 581, 346, 486];
 
 struct Painel {
     caixa: ContainerVisual,
@@ -44,6 +46,9 @@ pub struct Cena {
     discos: [Disco; 2],
     equalizador: ContainerVisual,
     barras: Vec<SpriteVisual>,
+    batendo: Option<Beat>,
+    /// Como as barras estão: em que vista, se aparecem e se mexem.
+    barras_em: Option<(Vista, bool, bool)>,
     cheio: SpriteVisual,
     /// Pixels por unidade: a escala da tela vezes o tamanho escolhido.
     k: f32,
@@ -123,6 +128,8 @@ impl Cena {
             discos,
             equalizador,
             barras,
+            batendo: None,
+            barras_em: None,
             cheio,
             k,
             escala,
@@ -301,27 +308,25 @@ impl Cena {
         Ok(())
     }
 
-    pub fn equalizador(&self, v: Vista, mostrar: bool, mexer: bool) -> Result<()> {
+    pub fn equalizador(&mut self, v: Vista, mostrar: bool, mexer: bool) -> Result<()> {
+        if self.barras_em.replace((v, mostrar, mexer)) == Some((v, mostrar, mexer)) {
+            return Ok(());
+        }
         self.equalizador.SetIsVisible(mostrar)?;
+        // Um novo antes de largar o velho: o relógio não para no meio
+        self.batendo = (mostrar && mexer).then(|| self.gfx.beat()).transpose()?;
         if !mostrar {
             return self.barras.iter().try_for_each(|b| b.StopAnimation(h!("Scale.Y")));
         }
         self.equalizador.SetOffset(v3((direita_da_compacta(v).0 - 20.0) * self.k, 10.0 * self.k))?;
-        for (b, ms) in self.barras.iter().zip(BARRAS) {
+        for (b, vezes) in self.barras.iter().zip(BARRAS) {
             if !mexer {
                 b.StopAnimation(h!("Scale.Y"))?;
                 b.SetScale(Vector3 { X: 1.0, Y: 0.4, Z: 1.0 })?;
                 continue;
             }
-            let c = &self.gfx.compositor;
-            let macio = c.CreateCubicBezierEasingFunction(v2(0.45, 0.0), v2(0.55, 1.0))?;
-            let a = c.CreateScalarKeyFrameAnimation()?;
-            a.InsertKeyFrame(0.0, 0.25)?;
-            a.InsertKeyFrameWithEasingFunction(1.0, 1.0, &macio)?;
-            a.SetDuration(span(Duration::from_millis(ms)))?;
-            a.SetDirection(AnimationDirection::Alternate)?;
-            a.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
-            b.StartAnimation(h!("Scale.Y"), &a)?;
+            let a = format!("0.625 - 0.375 * Cos(p.t * {:.6})", vezes as f32 * std::f32::consts::TAU / ROUND as f32);
+            b.StartAnimation(h!("Scale.Y"), &self.gfx.on_beat(&a)?)?;
         }
         Ok(())
     }

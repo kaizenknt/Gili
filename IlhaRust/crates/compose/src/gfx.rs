@@ -27,6 +27,7 @@ pub struct Gfx {
     generation: Cell<u64>,
     /// Copies of images on the device. `trim` lets go of them; the next painting makes them again.
     pub(crate) uploads: RefCell<Vec<Weak<Upload>>>,
+    pulse: crate::pulse::Pulse,
 }
 /// An image on the device, and the generation of that device.
 pub(crate) type Upload = RefCell<Option<(u64, ID2D1Bitmap1)>>;
@@ -64,7 +65,7 @@ impl Gfx {
             let device = factory.CreateDevice(&d3d.cast::<IDXGIDevice>()?)?;
             device.SetMaximumTextureMemory(KEEP);
             let surfaces = compositor.cast::<ICompositorInterop>()?.CreateGraphicsDevice(&device)?;
-            Ok(Rc::new(Gfx { compositor, shared: Rc::new(Shared::new(&factory)?), factory, device: RefCell::new(device), d3d: RefCell::new(d3d), surfaces, generation: Cell::new(1), uploads: Default::default() }))
+            Ok(Rc::new(Gfx { compositor, shared: Rc::new(Shared::new(&factory)?), factory, device: RefCell::new(device), d3d: RefCell::new(d3d), surfaces, generation: Cell::new(1), uploads: Default::default(), pulse: Default::default() }))
         }
     }
     /// Only what is needed to measure text.
@@ -110,6 +111,14 @@ impl Gfx {
                 d.Trim();
             }
         }
+    }
+    /// Keep the shared clock running.
+    pub fn beat(&self) -> Result<crate::pulse::Beat> {
+        self.pulse.run(&self.compositor)
+    }
+    /// An animation that follows the shared clock: `p.t` is in seconds.
+    pub fn on_beat(&self, expression: &str) -> Result<ExpressionAnimation> {
+        self.pulse.expression(&self.compositor, expression)
     }
     pub fn layer(self: &Rc<Self>) -> Result<Layer> {
         Ok(Layer {

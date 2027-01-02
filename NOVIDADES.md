@@ -3,6 +3,11 @@
 O que estiver na primeira lista aparece na Central quando a versão sai.
 
 ## Agora
+- Música tocando pesa bem menos: as barrinhas, a capa girando e o fundo da tela da música agora andam juntos, num ritmo só, em vez de redesenhar a tela a cada atualização do monitor. Quanto mais hertz o monitor tem, maior o ganho.
+- A pesquisa do Iniciar não relê mais os discos: ela pergunta ao Windows o que mudou e corrige só aquelas pastas. Um arquivo novo aparece na hora, e o processador quase não trabalha.
+- O modo leve agora para as animações da música assim que é ligado.
+
+## Versão 106
 - Gili no celular: a música do PC com capa e letra, links, fotos e arquivos nos dois sentidos, copiados, notas, bloquear, desligar, não dormir, brilho, modos e ar-condicionado. Não precisa instalar nada: escreva gili no celular no Iniciar, aponte a câmera e toque em Parear. No iPhone, Compartilhar e Adicionar à Tela de Início deixam com cara de app. Vem desligado.
 - Com o app Atalhos do iPhone, dá para mandar direto do menu Compartilhar. O passo a passo está na aba Enviar.
 - Cada celular tem uma chave própria, e dá para remover quando quiser. Só funciona no seu Wi-Fi.

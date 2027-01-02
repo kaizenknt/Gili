@@ -1,7 +1,7 @@
 //! O que se mexe sozinho por cima de um desenho: a letra da música, que desliza de uma linha para a outra, e a capa que
 //! gira como um disco. Quem anima é o compositor do Windows; aqui só se diz quando.
 use smooth_compose::glass::{fade, go};
-use smooth_compose::{Align, Bitmap, Gfx, Layer, TextStyle};
+use smooth_compose::{Align, Beat, Bitmap, Gfx, Layer, TextStyle};
 use smooth_motion::Spring;
 use smooth_shapes::color::Color;
 use smooth_shapes::{rect, Rect};
@@ -260,7 +260,7 @@ pub struct Disco {
     gfx: Rc<Gfx>,
     camada: Layer,
     mostra: Option<(Rect, f32, Rc<Bitmap>)>,
-    girando: bool,
+    girando: Option<Beat>,
 }
 impl Disco {
     pub fn novo(gfx: &Rc<Gfx>, dentro: &ContainerVisual) -> Result<Disco> {
@@ -271,7 +271,7 @@ impl Disco {
             gfx: gfx.clone(),
             camada,
             mostra: None,
-            girando: false,
+            girando: None,
         })
     }
     pub fn esconder(&mut self) -> Result<()> {
@@ -312,19 +312,17 @@ impl Disco {
         Ok(())
     }
     pub fn girar(&mut self, sim: bool) -> Result<()> {
-        if std::mem::replace(&mut self.girando, sim) == sim {
+        if self.girando.is_some() == sim {
             return Ok(());
         }
         let v = &self.camada.visual;
         if !sim {
+            self.girando = None;
             return v.StopAnimation(h!("RotationAngleInDegrees")); // fica no ângulo em que estava
         }
-        let c = &self.gfx.compositor;
-        let a = c.CreateScalarKeyFrameAnimation()?;
-        a.InsertExpressionKeyFrameWithEasingFunction(1.0, h!("this.StartingValue + 360"), &c.CreateLinearEasingFunction()?)?;
-        a.SetDuration(TimeSpan { Duration: 9 * 10_000_000 })?;
-        a.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
-        v.StartAnimation(h!("RotationAngleInDegrees"), &a)
+        v.StartAnimation(h!("RotationAngleInDegrees"), &self.gfx.on_beat("p.t * 40")?)?; // uma volta em 9 segundos
+        self.girando = Some(self.gfx.beat()?);
+        Ok(())
     }
 }
 

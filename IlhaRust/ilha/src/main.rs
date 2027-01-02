@@ -28,6 +28,7 @@ mod desempenho;
 mod desenho;
 mod desinstalar;
 mod despertar;
+mod diario;
 mod discos;
 mod dock;
 mod elenco;
@@ -1184,11 +1185,11 @@ impl App {
             self.cena.pintar(v, &self.dados, &self.cores, self.sobre)?;
         } else {
             self.cena.ir(v, &self.dados, &self.cores, self.sobre)?;
-            let tocando = matches!(v, Vista::Compacta { tocando: true, timer: false, .. });
-            self.cena.equalizador(v, tocando, !self.cfg.modo_leve)?;
             let (r, raio) = self.cena.lugar(v);
             self.par.alcance(Some((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, raio as i32)));
         }
+        let tocando = matches!(v, Vista::Compacta { tocando: true, timer: false, .. });
+        self.cena.equalizador(v, tocando, !self.cfg.modo_leve)?;
         let nivel = if self.dados.mudo { 0.0 } else { self.dados.volume };
         self.cena.volume((v == Vista::Aviso(Aviso::Volume)).then_some(nivel))
     }
