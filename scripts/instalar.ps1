@@ -38,7 +38,7 @@ try {
     $gatilho   = New-ScheduledTaskTrigger -AtLogOn
     $principal = New-ScheduledTaskPrincipal -GroupId 'S-1-5-32-545' -RunLevel Limited   # grupo "Usuários"
     $ajustes   = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-                    -ExecutionTimeLimit ([TimeSpan]::Zero) -Hidden
+                    -ExecutionTimeLimit ([TimeSpan]::Zero) -Hidden -Priority 4   # a comum, 7, deixa a ilha por último
     Register-ScheduledTask -TaskName 'Ilha' -TaskPath '\Personalizacao\' -Action $acao `
         -Principal $principal -Settings $ajustes -Force | Out-Null
     # A do login é outra: quem desligou "Abrir ao ligar o Windows" no menu da ilha não quer que ela abra

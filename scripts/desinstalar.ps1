@@ -14,6 +14,8 @@ Start-Sleep -Milliseconds 500
 Write-Host '> Removendo a inicialização automática...'
 Unregister-ScheduledTask -TaskName 'Ilha', 'IlhaAoLigar' -TaskPath '\Personalizacao\' -Confirm:$false -ErrorAction SilentlyContinue
 
+Get-ScheduledTask -TaskName 'Ilha ao entrar*' -ErrorAction SilentlyContinue | Unregister-ScheduledTask -Confirm:$false -ErrorAction SilentlyContinue
+
 Write-Host '> Removendo do clique direito...'
 Remove-Item -Path 'Registry::HKEY_CLASSES_ROOT\DesktopBackground\Shell\Ilha' -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -Path 'Registry::HKEY_CLASSES_ROOT\DesktopBackground\Shell\CentralPersonalizacao' -Recurse -Force -ErrorAction SilentlyContinue

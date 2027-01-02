@@ -49,7 +49,25 @@ pub fn registrar(janela: HWND) {
         let _ = RESERVADAS.iter().any(|r| r.compare_exchange(0, h, Relaxed, Relaxed).is_ok());
     }
 }
-/// Reserva uma faixa da tela e devolve onde ela ficou: o Windows desvia das outras barras.
+/// O que a barra do Windows, escondida por nós, ainda ocupa em cima e embaixo deste monitor: para ele, ela está lá.
+fn ocupado(tela: Area) -> (i32, i32) {
+    if !ESCONDEMOS.load(Relaxed) || unsafe { SHAppBarMessage(ABM_GETSTATE, &mut dados(0)) } as u32 & ABS_AUTOHIDE != 0 {
+        return (0, 0);
+    }
+    let (mut em_cima, mut embaixo) = (0, 0);
+    for h in barras() {
+        let mut r = RECT::default();
+        let inteira = unsafe { GetWindowRect(h, &mut r) }.is_ok() && r.left == tela.0 && r.right == tela.2;
+        if inteira && r.bottom == tela.3 && r.top > tela.1 {
+            embaixo = tela.3 - r.top;
+        } else if inteira && r.top == tela.1 && r.bottom < tela.3 {
+            em_cima = r.bottom - tela.1;
+        }
+    }
+    (em_cima, embaixo)
+}
+/// Reserva uma faixa da tela e devolve onde ela ficou: o Windows desvia das outras barras, menos da que está escondida.
+/// O espaço dela conta como nosso, senão sobraria um vão entre uma janela maximizada e o dock.
 pub fn posicionar(janela: HWND, borda: Borda, tela: Area, espessura: i32) -> Area {
     let ajustar = |r: &mut RECT| match borda {
         Borda::Topo => r.bottom = r.top + espessura,
@@ -71,12 +89,32 @@ pub fn posicionar(janela: HWND, borda: Borda, tela: Area, espessura: i32) -> Are
         bottom: tela.3,
     };
     ajustar(&mut d.rc);
-    unsafe {
-        SHAppBarMessage(ABM_QUERYPOS, &mut d);
-        ajustar(&mut d.rc);
-        SHAppBarMessage(ABM_SETPOS, &mut d);
+    unsafe { SHAppBarMessage(ABM_QUERYPOS, &mut d) };
+    ajustar(&mut d.rc);
+    let (em_cima, embaixo) = ocupado(tela);
+    // Com a nossa recepção na frente, a resposta vem sem nenhum desvio; aí não há o que desfazer
+    let mut r = d.rc;
+    if r.top >= tela.1 + em_cima && em_cima > 0 && borda != Borda::Embaixo {
+        r.top -= em_cima;
     }
-    (d.rc.left, d.rc.top, d.rc.right, d.rc.bottom)
+    if r.bottom <= tela.3 - embaixo && embaixo > 0 && borda != Borda::Topo {
+        r.bottom += embaixo;
+    }
+    match borda {
+        Borda::Topo => {
+            r.bottom = r.top + espessura;
+            d.rc.top = r.top + em_cima.min(espessura);
+            d.rc.bottom = r.bottom;
+        }
+        Borda::Embaixo => {
+            r.top = r.bottom - espessura;
+            d.rc.top = r.top;
+            d.rc.bottom = r.bottom - embaixo.min(espessura);
+        }
+        _ => {}
+    }
+    unsafe { SHAppBarMessage(ABM_SETPOS, &mut d) };
+    (r.left, r.top, r.right, r.bottom)
 }
 pub fn devolver(janela: HWND) {
     let h = janela.0 as isize;

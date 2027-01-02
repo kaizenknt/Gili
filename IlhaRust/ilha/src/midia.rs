@@ -200,9 +200,16 @@ pub fn iniciar() {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         }
-        let gerente = match GlobalSystemMediaTransportControlsSessionManager::RequestAsync().and_then(|a| a.join()) {
-            Ok(g) => g,
-            Err(e) => return anotar(&format!("mídia indisponível: {e}")),
+        let chamar = || GlobalSystemMediaTransportControlsSessionManager::RequestAsync().and_then(|a| a.join());
+        // Logo que a pessoa entra no Windows, o serviço disto pode ainda não estar de pé
+        let mut vezes = 0;
+        let gerente = loop {
+            match chamar() {
+                Ok(g) => break g,
+                Err(e) if vezes >= 15 => return anotar(&format!("mídia indisponível: {e}")),
+                Err(_) => thread::sleep(Duration::from_secs(2)),
+            }
+            vezes += 1;
         };
         let _ = gerente.CurrentSessionChanged(&TypedEventHandler::new(|_, _| {
             pedir(Pedido::TrocouSessao);

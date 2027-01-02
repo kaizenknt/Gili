@@ -3372,6 +3372,7 @@ impl App {
             }
             AQUECER => {
                 self.par.desligar(AQUECER);
+                ligar::arrumar();
                 ar::retomar();
                 pareado::retomar();
                 util::aquecer();
@@ -3467,7 +3468,15 @@ fn rodar() -> Result<()> {
     capturas::vigiar();
     baixados::vigiar();
     app.retomar_timer()?;
-    util::anotar(&format!("aberta (tela {:?}, escala {}, vidro {})", app.tela.area, app.tela.escala, app.cores.vidro));
+    let cedo = if unsafe { GetShellWindow() }.is_invalid() {
+        ", antes da área de trabalho"
+    } else {
+        ""
+    };
+    util::anotar(&format!(
+        "aberta (tela {:?}, escala {}, vidro {}){cedo}",
+        app.tela.area, app.tela.escala, app.cores.vidro
+    ));
 
     app.armar_alarme();
     app.par.alarme(MEMORIA, 30_000);
@@ -3556,8 +3565,17 @@ fn main() {
         return;
     }
     // Instalada para todos, mas esta pessoa não quer
-    if argumentos.iter().any(|a| a == ligar::AO_LIGAR) && !ligar::quer() {
+    let ao_ligar = argumentos.iter().any(|a| a == ligar::AO_LIGAR);
+    if ao_ligar && !ligar::pode_abrir() {
         return;
+    }
+    if ao_ligar {
+        // Todos os programas abrem ao mesmo tempo nesta hora: a ilha passa na frente até se aprontar
+        socorro::passar_na_frente(true);
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(12));
+            socorro::passar_na_frente(false);
+        });
     }
     let _ = ABRIU.set(Instant::now());
     unsafe {
