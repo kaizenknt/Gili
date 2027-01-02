@@ -1,0 +1,32 @@
+resolucao 0 1920 1080
+aberta com o windows ja pronto: ['nossa', 'windows']
+0 (1.6, 6140, ('windows',), ([1000], 30, 1004, 'barra', 1032, 1080, False))
+   (8.7, 6140, ('nossa', 'windows'), ([1000], 30, 1004, 'barra', 0, 1, False))
+foto fotos/01-fim.png
+1 (1.5, 824, ('windows',), ([1000], 30, 1004, 'barra', 1032, 1080, False))
+   (8.6, 824, ('nossa', 'windows'), ([1000], 30, 1004, 'barra', 0, 1, False))
+foto fotos/02-fim.png
+2 (1.5, 3436, ('windows',), ([1004], 30, 1004, 'barra', 1032, 1080, False))
+   (2.7, 3436, ('windows',), ([1000], 30, 1004, 'barra', 1032, 1080, False))
+   (16.8, 3436, ('nossa', 'windows'), ([1000], 30, 1004, 'barra', 0, 1, False))
+foto fotos/03-fim.png
+Mac (0, 30, 1920, 1004) [('Ilha.Nativa', (680, 0, 1240, 460)), ('Ilha.Nativa', (680, 0, 1240, 460)), ('Ilha.Dock', (0, 930, 1920, 1080)), ('Ilha.Dock', (0, 930, 1920, 1080)), ('Ilha.Barra', (0, 0, 1920, 30))]
+foto fotos/04-Mac.png
+Retro (0, 0, 1920, 1032) [('Ilha.Nativa', (680, 0, 1240, 460)), ('Ilha.Nativa', (680, 0, 1240, 460)), ('Ilha.Quadro', (0, 1050, 1920, 1080))]
+foto fotos/05-Retro.png
+Windows7 (0, 0, 1920, 1032) [('Ilha.Nativa', (680, 0, 1240, 460)), ('Ilha.Nativa', (680, 0, 1240, 460))]
+foto fotos/06-Windows7.png
+Vidro (0, 0, 1920, 1032) [('Ilha.Nativa', (680, 0, 1240, 460)), ('Ilha.Nativa', (680, 0, 1240, 460))]
+foto fotos/07-Vidro.png
+Foco (0, 0, 1920, 1032) [('Ilha.Nativa', (680, 0, 1240, 460)), ('Ilha.Nativa', (680, 0, 1240, 460))]
+foto fotos/08-Foco.png
+Mac (0, 30, 1920, 1004) [('Ilha.Nativa', (680, 0, 1240, 460)), ('Ilha.Nativa', (680, 0, 1240, 460)), ('Ilha.Dock', (0, 930, 1920, 1080)), ('Ilha.Dock', (0, 930, 1920, 1080)), ('Ilha.Barra', (0, 0, 1920, 30))]
+foto fotos/09-Mac.png
+Esquerda (76, 30, 1920, 1032)
+foto fotos/10-Esquerda.png
+Direita (0, 30, 1844, 1032)
+foto fotos/11-Direita.png
+Embaixo (0, 30, 1920, 1004)
+foto fotos/12-Embaixo.png
+sem a ilha (0, 0, 1920, 1032)
+foto fotos/13-sem.png
