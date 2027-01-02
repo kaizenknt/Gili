@@ -19,9 +19,10 @@ pub const PC: &str = "pc:";
 /// Um visual copiado de alguém (visual.rs).
 pub const VISUAL: &str = "gili-1:";
 /// O que se acha pela busca sem ocupar lugar em menu nenhum.
-const PAINEIS: [(&str, &str, &str); 16] = [
+const PAINEIS: [(&str, &str, &str); 17] = [
     ("PC travado: fechar programa", "socorro nao responde congelou lento processos forcar", "socorro"),
     ("Mandar para o celular", "receber enviar arquivo telefone android iphone qr foto", "celular"),
+    ("Gili no celular", "iphone android app controle remoto parear atalhos pareado", "aparelhos"),
     ("Quem está usando um arquivo", "nao apaga aberto em outro programa excluir", "quem"),
     ("Converter arquivo", "conversor video audio mp3 mp4 pdf imagem", "converter"),
     ("Ar-condicionado", "ar condicionado gree frio temperatura", "ar"),

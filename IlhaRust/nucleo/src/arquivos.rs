@@ -77,6 +77,11 @@ pub fn abrivel(nome: &str) -> bool {
     let n = nome.to_lowercase();
     n.ends_with(".exe") && !FORA.iter().any(|f| n.contains(f))
 }
+/// Por quanto tempo a lista de um disco serve, pelo tamanho dela em bytes. Ler um disco cheio leva minutos: relido com a
+/// mesma pressa de um pendrive, a ilha passaria o dia nisso. Assim a leitura fica em uns 3% do tempo, no máximo.
+pub fn quanto_dura(bytes: u64) -> std::time::Duration {
+    std::time::Duration::from_secs((10 * 60 + bytes / 1500).min(3 * 3600))
+}
 /// Os que têm todas as palavras no nome. Primeiro quem começa com o texto, depois quem tem uma palavra que começa;
 /// entre iguais, os executáveis e depois o de nome mais curto.
 /// `listas`: as mais importantes primeiro. A última linha de uma pode estar pela metade: alguém ainda está escrevendo.
@@ -129,6 +134,11 @@ pub fn procurar(listas: &[&[u8]], texto: &str, quantos: usize) -> Vec<String> {
 #[cfg(test)]
 mod testes {
     use super::*;
+    #[test]
+    fn duracao_da_lista() {
+        let m = |b| quanto_dura(b).as_secs() / 60;
+        assert_eq!((m(0), m(1_000_000), m(12_000_000), m(u64::MAX)), (10, 21, 143, 180));
+    }
 
     fn indice(f: impl FnOnce(&mut Lote)) -> Vec<u8> {
         let mut l = Lote::default();

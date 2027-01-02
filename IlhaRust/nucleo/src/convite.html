@@ -1,0 +1,10 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Gili</title><link rel="apple-touch-icon" href="/icone.png">
+<style>*{box-sizing:border-box;margin:0}html{height:100%;background:linear-gradient(#8fd0d0,#145e70) fixed}body{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:32px 26px;font:17px/1.45 -apple-system,system-ui,sans-serif;color:#fff;text-align:center}
+img{width:96px;border-radius:22px;box-shadow:0 14px 34px #0005}h1{font-size:30px;letter-spacing:-.02em}p{max-width:22em}button{border:0;border-radius:30px;padding:17px 34px;font:600 18px/1 -apple-system,system-ui,sans-serif;background:#000;color:#fff}button:disabled{opacity:.5}</style>
+<img src="/icone.png" alt=""><h1 id="t"></h1><p id="p">Este celular vai poder controlar a música, mandar arquivos e ver o que você copiou no PC.</p><button id="b">Parear</button>
+<script>const pc="{{pc}}",porta="{{porta}}",$=i=>document.getElementById(i);$('t').textContent='Parear com '+pc;
+// O nome do PC continua o mesmo quando o roteador troca o endereço; nem toda rede o encontra
+async function melhor(){const c='http://'+encodeURIComponent(pc.toLowerCase())+'.local:'+porta;try{const a=new AbortController,t=setTimeout(()=>a.abort(),2500),r=await fetch(c+'/ola',{signal:a.signal});clearTimeout(t);if(r.ok&&await r.text()==location.pathname.slice(3,11))return c}catch(e){}return location.origin}
+const casa=melhor();
+$('b').onclick=async()=>{$('b').disabled=true;const u=navigator.userAgent,nome=/iPad/.test(u)?'iPad':/iPhone/.test(u)?'iPhone':/Android/.test(u)?'Android':'Navegador';
+try{const r=await fetch(location.pathname,{method:'POST',body:nome});if(!r.ok)throw 0;const k=await r.text();location.replace(await casa+'/c/'+k+'/')}catch(e){$('p').textContent='Este código já foi usado ou venceu. No PC, peça outro.';$('b').remove()}}</script></html>

@@ -3,6 +3,12 @@
 O que estiver na primeira lista aparece na Central quando a versão sai.
 
 ## Agora
+- Gili no celular: a música do PC com capa e letra, links, fotos e arquivos nos dois sentidos, copiados, notas, bloquear, desligar, não dormir, brilho, modos e ar-condicionado. Não precisa instalar nada: escreva gili no celular no Iniciar, aponte a câmera e toque em Parear. No iPhone, Compartilhar e Adicionar à Tela de Início deixam com cara de app. Vem desligado.
+- Com o app Atalhos do iPhone, dá para mandar direto do menu Compartilhar. O passo a passo está na aba Enviar.
+- Cada celular tem uma chave própria, e dá para remover quando quiser. Só funciona no seu Wi-Fi.
+- Bem mais leve depois de usar o Iniciar: a ilha relia todos os discos a cada dez minutos de pesquisa. Agora relê conforme o tamanho do disco, ou na hora se a busca não achar nada, e espera o jogo terminar.
+
+## Versão 105
 - Palco: a janela em uso fica grande no meio e as outras viram miniaturas ao vivo na lateral. Clique numa e elas trocam de lugar. Vem desligado: botão direito na ilha, Janelas e área de trabalho, Palco; ou escreva palco no Iniciar. O botão Sair do Palco devolve cada janela ao lugar e ao tamanho que tinha. Em jogo ele sai da frente sozinho.
 
 ## Versão 104

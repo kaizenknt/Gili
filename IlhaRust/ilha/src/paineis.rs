@@ -8,7 +8,7 @@ use crate::painel::{Feito, Painel, AMBIENTE, CAPA};
 use crate::rapido::{self, Novidade, Saida};
 use crate::recorte::Oque;
 use crate::util::{self, Comando};
-use crate::{celular, energia, icones, janelas, leitor, microfone, midia, modos, quem, socorro, uso};
+use crate::{celular, energia, icones, janelas, leitor, microfone, midia, modos, pareado, quem, socorro, uso};
 use nucleo::alarme::{self, Alarme};
 use nucleo::ar::{Pedido, EXTRAS, LATERAL, MODOS, VENTOS, VERTICAL};
 use nucleo::blocos::{self, ATALHOS, BLOCOS};
@@ -119,6 +119,8 @@ enum Dados {
     Telas(crate::telas::Estado),
     /// Desligar: qual dos três, para quando se escolher o tempo.
     Energia(usize),
+    /// Com `pareado::como_esta`.
+    Aparelhos,
     /// Os marcados, e se o último texto não tinha uma hora.
     Alarmes(Vec<Alarme>, bool),
 }
@@ -551,7 +553,53 @@ fn do_celular() -> Vec<Linha> {
         None if !e.feito.is_empty() => l.push(nota(&e.feito, 1)),
         None => l.push(nota("Os dois precisam estar no mesmo Wi-Fi. Se o Windows perguntar, permita o acesso.", 2)),
     }
-    l.push(Linha::Botoes(vec![(2, '\u{E71A}', "Parar".into())]));
+    l.push(Linha::Botoes(vec![(2, '\u{E71A}', "Parar".into()), (3, '\u{E8EA}', "Gili no celular".into())]));
+    l
+}
+fn dos_aparelhos() -> Vec<Linha> {
+    let e = pareado::como_esta();
+    let mut l = vec![Linha::Titulo("Gili no celular".into(), None)];
+    if let Some(erro) = e.erro {
+        l.push(Linha::Nota(erro.into(), 2));
+    }
+    if let Some(q) = e.convite.as_deref().and_then(nucleo::qr::Qr::de) {
+        l.push(Linha::Qr(q));
+        l.push(Linha::Nota(
+            "Aponte a câmera e toque em Parear. Depois, no iPhone: Compartilhar, Adicionar à Tela de Início.".into(),
+            3,
+        ));
+        l.push(Linha::Nota(
+            "No mesmo Wi-Fi do PC. Se o Windows perguntar, permita o acesso. O código vale por cinco minutos.".into(),
+            3,
+        ));
+        l.push(Linha::Botoes(vec![(3, '\u{E711}', "Esconder o código".into())]));
+        return l;
+    }
+    if e.lista.is_empty() {
+        l.push(Linha::Nota(
+            "Controle a música e o PC, mande links, fotos e arquivos, e veja o que copiou aqui. Não precisa instalar nada.".into(),
+            3,
+        ));
+    }
+    for (i, (nome, aqui)) in e.lista.iter().enumerate() {
+        l.push(Linha::Programa {
+            id: LISTA + i as u32,
+            caminho: String::new(),
+            nome: nome.clone(),
+            detalhe: if *aqui { "Aberto agora".into() } else { "Pareado".into() },
+            alerta: false,
+            botao: "Remover".into(),
+        });
+    }
+    let parear = if e.lista.is_empty() { "Parear um celular" } else { "Parear outro" };
+    let mut b = vec![];
+    if e.lista.len() < nucleo::pareado::MAIS {
+        b.push((1, '\u{ED14}', parear.to_string()));
+    }
+    if e.ligado {
+        b.push((2, '\u{E7E8}', "Desligar".into()));
+    }
+    l.push(Linha::Botoes(b));
     l
 }
 fn do_telas(e: &crate::telas::Estado) -> Vec<Linha> {
@@ -795,6 +843,7 @@ pub fn tem(c: Comando) -> bool {
             | Celular
             | Telas
             | Energia
+            | Aparelhos
     )
 }
 
@@ -930,6 +979,7 @@ impl Dados {
             Comando::Socorro => Dados::Socorro(socorro::acompanhar()),
             Comando::Quem => Dados::Quem,
             Comando::Telas => Dados::Telas(crate::telas::ler()),
+            Comando::Aparelhos => Dados::Aparelhos,
             Comando::Energia => Dados::Energia(energia::marcado().map_or(0, |m| FINS.iter().position(|f| *f == m.0).unwrap_or(0))),
             Comando::Celular => {
                 celular::comecar();
@@ -1178,6 +1228,7 @@ impl Dados {
             Dados::Quem => do_quem(),
             Dados::Telas(e) => do_telas(e),
             Dados::Energia(fim) => do_energia(*fim),
+            Dados::Aparelhos => dos_aparelhos(),
             Dados::Celular => do_celular(),
             Dados::Ar { visto, mais, bipe, .. } => do_ar(visto, *mais, *bipe),
             Dados::Alarmes(lista, nao_entendi) => {
@@ -1227,7 +1278,7 @@ impl Aberto {
             Comando::Calendario => 262.0,
             Comando::Downloads | Comando::Capturas | Comando::Notas | Comando::Responder | Comando::Alarmes | Comando::Ar | Comando::Converter => 340.0,
             Comando::Socorro | Comando::Quem => 380.0,
-            Comando::Clima | Comando::Telas | Comando::Energia => 380.0,
+            Comando::Clima | Comando::Telas | Comando::Energia | Comando::Aparelhos => 380.0,
             _ => 308.0,
         };
         let mouse = janelas::mouse();
@@ -1248,6 +1299,7 @@ impl Aberto {
                     | Comando::Converter
                     | Comando::Telas
                     | Comando::Energia
+                    | Comando::Aparelhos
             ) && mouse.1 < (area.1 + area.3) / 2;
         let painel = Painel::novo(gfx, cores, transparente, k, largura, linhas, |tamanho| {
             let em_cima = sempre || mouse.1 < (area.1 + area.3) / 2;
@@ -1751,8 +1803,19 @@ impl Aberto {
                 Some(i) => quem::fechar(i),
                 None => quem::procurar(),
             },
+            Dados::Aparelhos => match (id, na_lista) {
+                (_, Some(i)) => pareado::cancelar(i),
+                (1, _) => pareado::parear(),
+                (2, _) => pareado::desligar(),
+                _ => pareado::esconder_codigo(),
+            },
             Dados::Celular => match id {
                 1 => celular::comecar(),
+                3 => {
+                    celular::parar();
+                    util::pedir(Comando::Aparelhos);
+                    return Depois::Nada;
+                }
                 _ => {
                     celular::parar();
                     return Depois::Fechar;

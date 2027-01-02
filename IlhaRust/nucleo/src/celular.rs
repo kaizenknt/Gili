@@ -14,25 +14,26 @@ pub fn entender(cabecalho: &str, chave: &str) -> Option<Pedido> {
     let mut primeira = linhas.next()?.split(' ');
     let (metodo, endereco) = (primeira.next()?, primeira.next()?);
     let resto = endereco.strip_prefix('/')?.strip_prefix(chave).filter(|_| chave.len() >= 16)?.strip_prefix('/')?;
-    let campo = |nome: &str| {
-        let achar = |l: &str| l.split_once(':').filter(|c| c.0.trim().eq_ignore_ascii_case(nome)).map(|c| c.1.trim().to_string());
-        cabecalho.split("\r\n").skip(1).find_map(achar)
-    };
     match metodo {
         "GET" if resto.is_empty() => Some(Pedido::Pagina),
-        "GET" => {
-            let pedaco = campo("range").and_then(|r| {
-                let (a, b) = r.strip_prefix("bytes=")?.split_once('-')?;
-                Some((a.parse().ok()?, if b.is_empty() { None } else { Some(b.parse().ok()?) }))
-            });
-            Some(Pedido::Baixar(resto.parse().ok()?, pedaco))
-        }
+        "GET" => Some(Pedido::Baixar(resto.parse().ok()?, faixa(cabecalho))),
         "POST" => {
             let nome = resto.strip_prefix("enviar?nome=")?;
-            Some(Pedido::Receber(nome_seguro(&decodificar(nome)), campo("content-length")?.parse().ok()?))
+            Some(Pedido::Receber(nome_seguro(&decodificar(nome)), campo(cabecalho, "content-length")?.parse().ok()?))
         }
         _ => None,
     }
+}
+/// Uma linha do cabeçalho.
+pub fn campo(cabecalho: &str, nome: &str) -> Option<String> {
+    let achar = |l: &str| l.split_once(':').filter(|c| c.0.trim().eq_ignore_ascii_case(nome)).map(|c| c.1.trim().to_string());
+    cabecalho.split("\r\n").skip(1).find_map(achar)
+}
+/// De que byte até qual, se só quer um pedaço.
+pub fn faixa(cabecalho: &str) -> Option<(u64, Option<u64>)> {
+    let r = campo(cabecalho, "range")?;
+    let (a, b) = r.strip_prefix("bytes=")?.split_once('-')?;
+    Some((a.parse().ok()?, if b.is_empty() { None } else { Some(b.parse().ok()?) }))
 }
 /// O pedaço pedido, dentro do arquivo: onde começa e quantos bytes. `None` se está fora dele.
 pub fn pedaco(p: Option<(u64, Option<u64>)>, tamanho: u64) -> Option<(u64, u64)> {
@@ -44,7 +45,7 @@ pub fn pedaco(p: Option<(u64, Option<u64>)>, tamanho: u64) -> Option<(u64, u64)>
         }
     }
 }
-fn decodificar(t: &str) -> String {
+pub fn decodificar(t: &str) -> String {
     let (b, mut r, mut i) = (t.as_bytes(), vec![], 0);
     while i < b.len() {
         let hex = |n: usize| b.get(n).and_then(|c| (*c as char).to_digit(16));

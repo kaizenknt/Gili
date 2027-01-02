@@ -61,6 +61,7 @@ pub fn abrir(a: &App, dona: windows::Win32::Foundation::HWND) {
             "socorro" => Socorro,
             "quem" => Quem,
             "celular" => Celular,
+            "aparelhos" => Aparelhos,
             "telas" => Telas,
             "energia" => Energia,
             _ => Notas,

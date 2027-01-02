@@ -45,6 +45,7 @@ pub mod nitidez;
 pub mod opcoes;
 pub mod organizar;
 pub mod painel;
+pub mod pareado;
 pub mod pc;
 pub mod qr;
 pub mod rastro;

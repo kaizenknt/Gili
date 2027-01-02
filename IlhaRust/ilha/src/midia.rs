@@ -15,7 +15,7 @@ use windows::Foundation::TypedEventHandler;
 use windows::Graphics::Imaging::*;
 use windows::Media::Control::*;
 use windows::Storage::StorageFile;
-use windows::Storage::Streams::{IRandomAccessStreamReference, RandomAccessStreamReference};
+use windows::Storage::Streams::{DataReader, IRandomAccessStreamReference, RandomAccessStreamReference};
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 
@@ -105,6 +105,8 @@ pub enum Pedido {
     Tempo,
     /// Milissegundos desde o começo da música.
     IrPara(u64),
+    /// A imagem da capa como o programa a deu, para o celular.
+    Original,
     /// A capa precisa ser lida de novo, em outro tamanho (`capa_grande`).
     Capa,
     TrocouSessao,
@@ -130,6 +132,25 @@ pub fn pedir(p: Pedido) {
     if let Some(s) = PEDIDOS.get() {
         let _ = s.send(p);
     }
+}
+
+/// Quem espera pela capa original.
+static ORIGINAL: Mutex<Option<Sender<Option<Vec<u8>>>>> = Mutex::new(None);
+/// A capa de agora, sem decodificar nem guardar. Espera um pouco: não chamar na thread principal.
+pub fn capa_original() -> Option<Vec<u8>> {
+    let (envia, recebe) = channel();
+    *ORIGINAL.lock().unwrap_or_else(|x| x.into_inner()) = Some(envia);
+    pedir(Pedido::Original);
+    recebe.recv_timeout(Duration::from_secs(4)).ok().flatten()
+}
+fn ler_original(s: &Sessao) -> Result<Vec<u8>> {
+    let r = s.TryGetMediaPropertiesAsync()?.join()?.Thumbnail()?.OpenReadAsync()?.join()?;
+    let n = r.Size()?.min(8 << 20) as u32;
+    let l = DataReader::CreateDataReader(&r)?;
+    let n = l.LoadAsync(n)?.join()?;
+    let mut b = vec![0u8; n as usize];
+    l.ReadBytes(&mut b)?;
+    Ok(b)
 }
 
 type Sessao = GlobalSystemMediaTransportControlsSession;
@@ -207,6 +228,11 @@ pub fn iniciar() {
             }
             if pedidos.contains(&Pedido::Capa) {
                 capa = Default::default();
+            }
+            if pedidos.contains(&Pedido::Original) {
+                if let Some(s) = ORIGINAL.lock().unwrap_or_else(|x| x.into_inner()).take() {
+                    let _ = s.send(atual.as_ref().and_then(|o| ler_original(&o.sessao).ok()).filter(|b| !b.is_empty()));
+                }
             }
             if let Some(o) = &mut atual {
                 for p in &pedidos {

@@ -7,7 +7,7 @@ use crate::{converter, paineis};
 use nucleo::celular::*;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::net::{IpAddr, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::Mutex;
@@ -45,6 +45,9 @@ fn mudou() {
 }
 /// Soltaram estes arquivos. Já no ar, o endereço continua o mesmo.
 pub fn mandar(arquivos: Vec<String>) {
+    if crate::pareado::mandar(&arquivos) {
+        return; // já tem o Gili no celular: aparece lá, sem QR code
+    }
     com(|e| {
         e.arquivos = arquivos.into_iter().filter(|a| Path::new(a).is_file()).collect();
         e.feito.clear();
@@ -67,21 +70,27 @@ pub fn comecar() {
     let deu = abrir();
     com(|e| e.erro = deu.err());
 }
-fn abrir() -> Result<(), &'static str> {
+/// O endereço deste PC na rede de casa.
+pub fn endereco_de_casa() -> Result<Ipv4Addr, &'static str> {
     // Só pergunta ao Windows por qual rede sairia; nada é enviado
     let ip = UdpSocket::bind("0.0.0.0:0")
         .and_then(|s| s.connect("192.0.2.1:9").and_then(|_| s.local_addr()))
         .map(|a| a.ip());
-    let ip = match ip {
-        Ok(IpAddr::V4(ip)) if de_casa(ip.octets()) => ip,
-        Ok(_) => return Err("Este PC não está numa rede de casa, ou está com uma VPN ligada."),
-        Err(_) => return Err("Este PC está sem rede."),
-    };
-    let mut sorte = [0u8; 16];
-    if unsafe { BCryptGenRandom(None, &mut sorte, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.is_err() {
-        return Err("O Windows não deixou criar o endereço.");
+    match ip {
+        Ok(IpAddr::V4(ip)) if de_casa(ip.octets()) => Ok(ip),
+        Ok(_) => Err("Este PC não está numa rede de casa, ou está com uma VPN ligada."),
+        Err(_) => Err("Este PC está sem rede."),
     }
-    let chave: String = sorte.iter().map(|b| format!("{b:02x}")).collect();
+}
+/// 128 bits ao acaso, por extenso.
+pub fn sortear() -> Option<String> {
+    let mut sorte = [0u8; 16];
+    let deu = unsafe { BCryptGenRandom(None, &mut sorte, BCRYPT_USE_SYSTEM_PREFERRED_RNG) };
+    deu.is_ok().then(|| sorte.iter().map(|b| format!("{b:02x}")).collect())
+}
+fn abrir() -> Result<(), &'static str> {
+    let ip = endereco_de_casa()?;
+    let chave = sortear().ok_or("O Windows não deixou criar o endereço.")?;
     let porta = TcpListener::bind((ip, 0)).and_then(|p| p.set_nonblocking(true).map(|_| p));
     let porta = porta.map_err(|_| "O Windows não deixou abrir a conexão.")?;
     let numero = porta.local_addr().map_err(|_| "O Windows não deixou abrir a conexão.")?.port();
@@ -125,7 +134,7 @@ fn abrir() -> Result<(), &'static str> {
     });
     Ok(())
 }
-fn responder(c: &mut TcpStream, codigo: &str, campos: &str, corpo: &[u8]) -> std::io::Result<()> {
+pub fn responder(c: &mut TcpStream, codigo: &str, campos: &str, corpo: &[u8]) -> std::io::Result<()> {
     write!(
         c,
         "HTTP/1.1 {codigo}\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n{campos}\r\n",
@@ -169,25 +178,13 @@ fn atender(mut c: TcpStream, vez: u32) -> std::io::Result<()> {
             let Some(a) = arquivos.get(i) else {
                 return responder(&mut c, "404 Not Found", "", b"");
             };
-            let Ok(mut f) = File::open(a) else {
-                return responder(&mut c, "404 Not Found", "", b"");
-            };
-            let total = f.metadata()?.len();
-            let Some((de, quanto)) = pedaco(qual, total) else {
-                return responder(&mut c, "416 Range Not Satisfiable", &format!("Content-Range: bytes */{total}\r\n"), b"");
-            };
-            f.seek(SeekFrom::Start(de))?;
-            let (codigo, faixa) = match qual {
-                Some(_) => ("206 Partial Content", format!("Content-Range: bytes {de}-{}/{total}\r\n", de + quanto - 1)),
-                None => ("200 OK", String::new()),
-            };
-            write!(
-                c,
-                "HTTP/1.1 {codigo}\r\nContent-Type: application/octet-stream\r\nContent-Length: {quanto}\r\nAccept-Ranges: bytes\r\n{faixa}Content-Disposition: attachment; filename*=UTF-8''{}\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
-                codificar(&nome(a))
-            )?;
-            let r = passar(&mut f, &mut c, de, quanto, total, &format!("Mandando {}", nome(a)), vez);
-            acabou(r.is_ok() && de + quanto == total, &format!("{} foi para o celular.", nome(a)), vez);
+            let (frase, mut inteiro) = (format!("Mandando {}", nome(a)), false);
+            let mut conta = contador(&frase, vez);
+            let r = servir_arquivo(&mut c, a, qual, None, &mut |feitos, total| {
+                inteiro = feitos == total;
+                conta(feitos, total)
+            });
+            acabou(r.is_ok() && inteiro, &format!("{} foi para o celular.", nome(a)), vez);
             r
         }
         Pedido::Receber(n, tamanho) => {
@@ -201,12 +198,13 @@ fn atender(mut c: TcpStream, vez: u32) -> std::io::Result<()> {
                 let ja = &ja[..ja.len().min(tamanho.min(usize::MAX as u64) as usize)];
                 f.write_all(ja)?;
                 let feitos = ja.len() as u64;
-                passar(&mut c, &mut f, feitos, tamanho - feitos, tamanho, &format!("Recebendo {n}"), vez)?;
-                f.sync_all()?;
-                drop(f);
-                // O Windows trata como o que vem da internet: um programa pergunta antes de abrir
-                let _ = std::fs::write(format!("{metade}:Zone.Identifier"), "[ZoneTransfer]\r\nZoneId=3\r\n");
-                std::fs::rename(&metade, &inteiro) // o aviso de download pronto percebe esta troca de nome
+                let frase = format!("Recebendo {n}");
+                let (mut conta, mut feitos) = (contador(&frase, vez), feitos);
+                nucleo::pareado::passar(&mut c, &mut f, tamanho - feitos, &mut |n| {
+                    feitos += n as u64;
+                    conta(feitos, tamanho)
+                })?;
+                entregar(f, &metade, &inteiro)
             };
             let r = receber();
             acabou(r.is_ok(), &format!("{n} chegou em Downloads."), vez);
@@ -221,33 +219,62 @@ fn atender(mut c: TcpStream, vez: u32) -> std::io::Result<()> {
         }
     }
 }
-fn passar(de: &mut dyn Read, para: &mut dyn Write, mut feitos: u64, mut falta: u64, total: u64, frase: &str, vez: u32) -> std::io::Result<()> {
-    let mut b = vec![0u8; 128 << 10];
+/// O arquivo chegou inteiro: ganha o nome de verdade.
+pub fn entregar(f: File, metade: &str, inteiro: &str) -> std::io::Result<()> {
+    f.sync_all()?;
+    drop(f);
+    // O Windows trata como o que vem da internet: um programa pergunta antes de abrir
+    let _ = std::fs::write(format!("{metade}:Zone.Identifier"), "[ZoneTransfer]\r\nZoneId=3\r\n");
+    std::fs::rename(metade, inteiro) // o aviso de download pronto percebe esta troca de nome
+}
+/// Manda um arquivo, ou um pedaço dele. `tipo`: para o celular mostrar na hora; sem ele, só baixa.
+/// `conta` recebe até onde foi e o total, e devolve falso para parar.
+pub fn servir_arquivo(c: &mut TcpStream, a: &str, qual: Option<(u64, Option<u64>)>, tipo: Option<&str>, conta: &mut dyn FnMut(u64, u64) -> bool) -> std::io::Result<()> {
+    let Ok(mut f) = File::open(a) else {
+        return responder(c, "404 Not Found", "", b"");
+    };
+    let total = f.metadata()?.len();
+    let Some((de, quanto)) = pedaco(qual, total) else {
+        return responder(c, "416 Range Not Satisfiable", &format!("Content-Range: bytes */{total}\r\n"), b"");
+    };
+    f.seek(SeekFrom::Start(de))?;
+    let (codigo, faixa) = match qual {
+        Some(_) => ("206 Partial Content", format!("Content-Range: bytes {de}-{}/{total}\r\n", de + quanto - 1)),
+        None => ("200 OK", String::new()),
+    };
+    write!(
+        c,
+        "HTTP/1.1 {codigo}\r\nContent-Type: {}\r\nContent-Length: {quanto}\r\nAccept-Ranges: bytes\r\n{faixa}{}X-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n",
+        tipo.unwrap_or("application/octet-stream"),
+        crate::pareado::disposicao(a.rsplit('\\').next().unwrap_or(a), tipo.is_some())
+    )?;
+    let mut feitos = de;
+    conta(feitos, total);
+    nucleo::pareado::passar(&mut f, c, quanto, &mut |n| {
+        feitos += n as u64;
+        conta(feitos, total)
+    })
+}
+/// Mostra no painel quanto já foi, sem refazê-lo a cada pedaço.
+fn contador(frase: &str, vez: u32) -> impl FnMut(u64, u64) -> bool + '_ {
     let mut contei = Instant::now();
-    while falta > 0 {
-        let cabe = b.len().min(falta.min(usize::MAX as u64) as usize);
-        let n = de.read(&mut b[..cabe])?;
-        if n == 0 {
-            return Err(std::io::Error::other("a conexão caiu no meio"));
+    move |feitos, total| {
+        if contei.elapsed() < Duration::from_millis(300) {
+            return true;
         }
-        para.write_all(&b[..n])?;
-        (feitos, falta) = (feitos + n as u64, falta - n as u64);
-        if contei.elapsed() > Duration::from_millis(300) {
-            contei = Instant::now();
-            let segue = com(|e| {
-                if e.vez == vez {
-                    e.usado = Some(contei);
-                    e.andando = Some((frase.into(), feitos as f32 / total.max(1) as f32));
-                }
-                e.vez == vez
-            });
-            if !segue {
-                return Err(std::io::Error::other("pararam"));
+        contei = Instant::now();
+        let segue = com(|e| {
+            if e.vez == vez {
+                e.usado = Some(contei);
+                e.andando = Some((frase.into(), feitos as f32 / total.max(1) as f32));
             }
+            e.vez == vez
+        });
+        if segue {
             mudou();
         }
+        segue
     }
-    Ok(())
 }
 fn acabou(deu: bool, frase: &str, vez: u32) {
     com(|e| {

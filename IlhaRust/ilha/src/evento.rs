@@ -85,6 +85,8 @@ pub enum Evento {
     Recortou(crate::recorte::Oque, String),
     /// Caps Lock (falso) ou Num Lock (verdadeiro) foi apertado e solto.
     Trava(bool),
+    /// De um celular pareado (pareado.rs).
+    DoCelular(crate::pareado::Recado),
     /// Liga ou desliga o Palco das janelas (elenco.rs).
     AlternarPalco,
     /// O papel de parede, para a cortina do Palco.

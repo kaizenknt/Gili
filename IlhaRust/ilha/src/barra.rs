@@ -512,6 +512,9 @@ fn criar_dicas(dona: HWND) -> HWND {
     }
 }
 
+pub fn bloquear() {
+    let _ = unsafe { LockWorkStation() };
+}
 pub fn escolher(id: usize) {
     match id {
         M_CENTRAL => util::pedir(Comando::Central),
@@ -521,9 +524,7 @@ pub fn escolher(id: usize) {
         M_JOGOS => util::pedir(Comando::Jogos),
         M_CONFIGURACOES => util::executar("ms-settings:", "", false),
         M_TAREFAS => util::executar("taskmgr.exe", "", false),
-        M_BLOQUEAR => unsafe {
-            let _ = LockWorkStation();
-        },
+        M_BLOQUEAR => bloquear(),
         // Em outra thread: a chamada só volta quando o PC acorda
         M_SUSPENDER => drop(std::thread::spawn(|| unsafe { SetSuspendState(false, false, false) })),
         M_REINICIAR => confirmar(w!("Reiniciar"), w!("Reiniciar o computador agora?"), "/r /t 0"),

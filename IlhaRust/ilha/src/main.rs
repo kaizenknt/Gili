@@ -66,6 +66,7 @@ mod paineis;
 mod painel;
 mod palco;
 mod papel;
+mod pareado;
 mod pasta;
 mod previa;
 mod programas;
@@ -198,6 +199,8 @@ const ATUALIZAR: usize = 28;
 const ENERGIA: usize = 29;
 /// Um instante depois de sair do jogo: o que chegou enquanto isso.
 const RESUMO: usize = 30;
+/// Um celular está olhando: ver se ainda está.
+const CELULAR: usize = 31;
 
 const M_CANCELAR: usize = 1;
 const M_MIXER: usize = 2;
@@ -1130,7 +1133,7 @@ impl App {
             }
         }
         let v = vista(&self.cfg, self.sit);
-        midia::seguir(self.sit.painel || self.palco.is_some() || matches!(v, Vista::Midia { .. } | Vista::Compacta { letra: true, .. }));
+        midia::seguir(pareado::olhando() || self.sit.painel || self.palco.is_some() || matches!(v, Vista::Midia { .. } | Vista::Compacta { letra: true, .. }));
         let antes = std::mem::replace(&mut self.atual, v);
         if v == antes && !repintar {
             return Ok(());
@@ -2332,6 +2335,99 @@ impl App {
     }
 
     fn tratar(&mut self, e: Evento) -> Result<()> {
+        // Só o que aparece no celular, e só com ele olhando
+        let conta = pareado::olhando()
+            && matches!(
+                e,
+                Evento::Musica(_)
+                    | Evento::Tempo(_)
+                    | Evento::Letra(..)
+                    | Evento::Volume(..)
+                    | Evento::VolumeAtual(_)
+                    | Evento::Copiou
+                    | Evento::Anotacoes
+                    | Evento::Config
+                    | Evento::Pc(_)
+                    | Evento::IrPara(_)
+                    | Evento::Rapido(rapido::Novidade::Ar(_))
+                    | Evento::Alarme(ENERGIA)
+                    | Evento::DoCelular(_)
+            );
+        let r = self.tratar_um(e);
+        if conta {
+            self.contar_ao_celular();
+        }
+        r
+    }
+    fn contar_ao_celular(&self) {
+        let tocando = self.sit.midia.then_some(&self.dados);
+        let letra: Vec<_> = self.letra.2.iter().map(|l| serde_json::json!([l.ms, l.texto])).collect();
+        let v = serde_json::json!({
+            "titulo": tocando.map(|d| &d.titulo), "artista": tocando.map(|d| &d.artista), "tocando": tocando.is_some_and(|d| d.tocando),
+            "capa": self.capa.as_ref().filter(|_| self.sit.midia).map_or(0, |c| std::sync::Arc::as_ptr(c) as usize),
+            "volume": self.volume.map(|v| (v.0 * 100.0).round() / 100.0), "mudo": self.volume.is_some_and(|v| v.1),
+            "modo": modos::qual(&self.cfg.modo_atual), "acaba": energia::marcado().map(|m| m.1),
+            "acordado": energia::acordado().map_or(serde_json::json!(false), |q| q.unwrap_or_default().into()),
+            "ar": pareado::do_ar(),
+        });
+        let tempo = self.tempo.filter(|_| self.sit.midia);
+        pareado::contar(
+            v,
+            tempo,
+            serde_json::Value::from(letra).to_string(),
+            self.cfg.guardar_copiados.then(|| self.gaveta.textos()),
+        );
+    }
+    fn do_celular(&mut self, r: pareado::Recado) -> Result<()> {
+        use nucleo::pareado::Faz;
+        use pareado::Recado;
+        match r {
+            Recado::Olhando => {
+                self.par.alarme(CELULAR, 10_000);
+                midia::seguir(true);
+                midia::pedir(midia::Pedido::Tempo);
+                som::informar();
+                Ok(())
+            }
+            Recado::Mostrar => Ok(()),
+            Recado::Pareou(nome) => self.dizer_com(Some('\u{E8EA}'), format!("{nome} pareado")),
+            Recado::Link(l) if self.cheia => {
+                // Abrir o navegador tiraria a pessoa do jogo: fica copiado para depois
+                copiar::copiar(self.par.toque, &l);
+                self.dizer_com(Some('\u{E71B}'), "Link do celular copiado".into())
+            }
+            Recado::Link(l) => {
+                util::executar(&l, "", false);
+                self.dizer_com(Some('\u{E71B}'), "Link do celular".into())
+            }
+            Recado::Texto(t) | Recado::Fazer(Faz::Copiar(t)) => {
+                copiar::copiar(self.par.toque, &t);
+                self.dizer_com(Some('\u{E8C8}'), "Texto do celular copiado".into())
+            }
+            Recado::Fazer(f) => {
+                match f {
+                    Faz::TocarPausar => midia::pedir(midia::Pedido::TocarPausar),
+                    Faz::Proxima => midia::pedir(midia::Pedido::Proxima),
+                    Faz::Anterior => midia::pedir(midia::Pedido::Anterior),
+                    Faz::IrPara(ms) => {
+                        if let Some(t) = self.tempo.filter(|t| t.total > 0) {
+                            return self.pular(ms as f32 / t.total as f32);
+                        }
+                    }
+                    Faz::Volume(v) => som::por(v),
+                    Faz::Mudo => som::alternar_mudo(),
+                    Faz::Bloquear => barra::bloquear(),
+                    Faz::Ordem(o) => return self.ordenar(o),
+                    Faz::Modo(i) => modos::trocar(i),
+                    Faz::Ar(p) => pareado::mudar_ar(p),
+                    Faz::VerAr(sim) => pareado::ver_ar(sim),
+                    Faz::Copiar(_) => {}
+                }
+                Ok(())
+            }
+        }
+    }
+    fn tratar_um(&mut self, e: Evento) -> Result<()> {
         match e {
             Evento::MouseMexeu(x, y) => {
                 self.par.desligar(SAIDA);
@@ -2415,7 +2511,12 @@ impl App {
             Evento::Musica(m) => {
                 self.sit.midia = m.is_some();
                 let mut trocou_a_capa = false;
-                if matches!(self.atual, Vista::Midia { .. }) || self.sit.painel || self.palco.is_some() || (m.is_some() && self.cfg.letra_da_musica == "Sempre") {
+                if matches!(self.atual, Vista::Midia { .. })
+                    || self.sit.painel
+                    || self.palco.is_some()
+                    || pareado::olhando()
+                    || (m.is_some() && self.cfg.letra_da_musica == "Sempre")
+                {
                     midia::pedir(midia::Pedido::Tempo); // outra música, ou pausou
                 } else if m.is_none() {
                     (self.sit.tempo, self.tempo) = (false, None);
@@ -2921,6 +3022,7 @@ impl App {
                 _ => quem::receber(arquivos),
             },
             Evento::Palco => self.alternar_palco()?,
+            Evento::DoCelular(r) => self.do_celular(r)?,
             Evento::AlternarPalco => self.alternar_elenco(),
             Evento::FundoDoPalco(c) => {
                 if let Some(p) = &mut self.elenco {
@@ -3202,6 +3304,14 @@ impl App {
             }
             LETRA => self.cantar(),
             ENERGIA => self.conferir_energia(),
+            CELULAR => {
+                if pareado::foram_embora() {
+                    self.par.desligar(CELULAR);
+                    self.atualizar(false)?; // a música deixa de ser seguida, se mais ninguém olha
+                    self.par.alarme(ENXUGAR, 3000);
+                }
+                Ok(())
+            }
             RESUMO if self.cheia || self.ausente => Ok(()), // voltou para o jogo: fica para depois
             RESUMO => {
                 self.dados.recado = std::mem::take(&mut self.no_jogo).resumo();
@@ -3262,6 +3372,7 @@ impl App {
             AQUECER => {
                 self.par.desligar(AQUECER);
                 ar::retomar();
+                pareado::retomar();
                 util::aquecer();
                 recentes::aquecer();
                 self.par.alarme(ENXUGAR, 10_000);

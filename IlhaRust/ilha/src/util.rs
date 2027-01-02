@@ -169,6 +169,8 @@ pub enum Comando {
     Telas = 26,
     /// Desligar mais tarde e não deixar dormir. Só existe aqui.
     Energia = 27,
+    /// Os celulares pareados. Só existe aqui.
+    Aparelhos = 28,
 }
 /// A janela e o processo do Ilha.exe que nos abriu.
 static PRINCIPAL: (AtomicIsize, AtomicU32) = (AtomicIsize::new(0), AtomicU32::new(0));
@@ -200,6 +202,7 @@ pub fn pedir_de_fora(c: Comando) {
         c,
         Comando::Telas
             | Comando::Energia
+            | Comando::Aparelhos
             | Comando::Rapido
             | Comando::Responder
             | Comando::Alarmes
@@ -248,7 +251,8 @@ pub fn pedir_de_fora(c: Comando) {
         | Comando::Quem
         | Comando::Celular
         | Comando::Telas
-        | Comando::Energia => {}
+        | Comando::Energia
+        | Comando::Aparelhos => {}
     }
 }
 /// Fecha o programa devolvendo ao Windows o espaço das barras e a barra de tarefas.

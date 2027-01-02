@@ -1,9 +1,11 @@
 //! Os arquivos da pessoa, para a busca do Iniciar, em todos os discos. A lista fica no disco (`%AppData%\Ilha\lista`), um
 //! arquivo para as pastas dela (Documentos, Downloads...) e um para cada disco. Quem procura abre o arquivo onde ele
 //! está, sem copiar nada para a memória, e larga logo depois.
-//! As pastas da pessoa são relidas a cada vez que ela pesquisa; os discos inteiros, quando a lista deles está velha.
+//! As pastas da pessoa são relidas a cada vez que ela pesquisa; os discos inteiros, quando a lista deles está velha
+//! (quanto maior o disco, mais ela dura) ou quando a busca não achou nada. Com um jogo em tela cheia, a leitura espera.
 use crate::evento::{enviar, Evento};
-use nucleo::arquivos::{abrivel, do_windows, interessa, procurar, so_por_cima, Lote};
+use crate::socorro::CHEIA;
+use nucleo::arquivos::{abrivel, do_windows, interessa, procurar, quanto_dura, so_por_cima, Lote};
 use nucleo::iniciar::App;
 use std::collections::VecDeque;
 use std::io::Write;
@@ -30,8 +32,6 @@ const FUNDO_NOS_DISCOS: u32 = 12;
 /// Até onde procurar o executável dentro da pasta de um programa ou jogo.
 const FUNDO_NOS_PROGRAMAS: u32 = 6;
 const TEMPO_NOS_PROGRAMAS: Duration = Duration::from_secs(15);
-/// Mais nova que isto, a lista de um disco ainda serve.
-const VELHA: Duration = Duration::from_secs(10 * 60);
 /// De quanto em quanto o que foi lido vai para o arquivo.
 const REMESSA: Duration = Duration::from_millis(600);
 /// O que pode ficar na memória antes disso, em bytes.
@@ -42,6 +42,8 @@ const RESPOSTAS: usize = 8;
 struct Estado {
     /// De que vez que o menu abriu é esta busca.
     vez: u32,
+    /// E de que vez uma busca sem resposta já mandou reler.
+    sem_resposta: u32,
     /// As listas que estão sendo escritas agora.
     lendo: Vec<String>,
     pedido: u32,
@@ -50,6 +52,7 @@ struct Estado {
 }
 const VAZIO: Estado = Estado {
     vez: 0,
+    sem_resposta: 0,
     lendo: vec![],
     pedido: 0,
     busca: String::new(),
@@ -80,7 +83,12 @@ pub fn pedir(busca: &str) {
         (e.pedido, e.busca, e.respondido) = (pedido, busca, None);
         responder(&mut e);
         if std::mem::replace(&mut e.vez, vez) != vez {
-            ler(&mut e);
+            ler(&mut e, false);
+        }
+        // Não achou: pode ser algo novo, que a lista ainda não conhece
+        let nada = e.respondido.as_ref().is_some_and(|r| r.is_empty()) && e.busca.trim().chars().count() > 2;
+        if nada && std::mem::replace(&mut e.sem_resposta, vez) != vez {
+            ler(&mut e, true);
         }
     });
 }
@@ -193,7 +201,8 @@ fn discos() -> Vec<PathBuf> {
 fn chave(p: &std::path::Path) -> String {
     p.to_string_lossy().trim_end_matches('\\').to_lowercase()
 }
-fn ler(e: &mut Estado) {
+/// `procurando`: a busca não achou nada, e vale reler até uma lista recente.
+fn ler(e: &mut Estado, procurando: bool) {
     let raizes = [
         FOLDERID_Desktop,
         FOLDERID_Documents,
@@ -229,11 +238,11 @@ fn ler(e: &mut Estado) {
     comecar(PERTO.into(), pessoais.clone(), true);
     for d in discos().into_iter().filter(|d| !lidas.contains(&chave(d))) {
         let lista = nome_da_lista(&d);
-        let idade = std::fs::metadata(arquivo(&lista, false))
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|m| m.elapsed().ok());
-        if idade.is_none_or(|i| i > VELHA) {
+        let velha = std::fs::metadata(arquivo(&lista, false)).ok().and_then(|m| {
+            let idade = m.modified().ok()?.elapsed().ok()?;
+            Some(idade > quanto_dura(if procurando { 0 } else { m.len() }))
+        });
+        if velha.unwrap_or(true) {
             comecar(lista, vec![d], false);
         }
     }
@@ -258,13 +267,14 @@ fn andar(lista: &str, raizes: Vec<PathBuf>, lidas: &[String], perto: bool) -> st
     let mut fila: VecDeque<(PathBuf, u32)> = raizes.into_iter().map(|p| (p, 0)).collect();
     // Os de dentro dos programas ficam para o fim, para não atrasar os arquivos da pessoa. Com o nome da pasta de cada um
     let mut programas: VecDeque<(PathBuf, u32, Arc<str>)> = VecDeque::new();
-    let (inicio, mut remessa, mut novos) = (Instant::now(), Instant::now(), Lote::default());
+    let (mut inicio, mut remessa, mut novos) = (Instant::now(), Instant::now(), Lote::default());
     let mut saida = std::fs::File::create(arquivo(lista, true))?;
     let primeira = !arquivo(lista, false).exists();
     while let Some((pasta, fundo)) = fila.pop_front() {
         if novos.quantos() >= muitos || inicio.elapsed() > tempo {
             break;
         }
+        inicio += esperar_o_jogo();
         if !perto && lidas.contains(&chave(&pasta)) {
             continue;
         }
@@ -293,6 +303,7 @@ fn andar(lista: &str, raizes: Vec<PathBuf>, lidas: &[String], perto: bool) -> st
         if inicio.elapsed() > tempo + TEMPO_NOS_PROGRAMAS {
             break;
         }
+        inicio += esperar_o_jogo();
         let nome_da_pasta: Arc<str> = pasta.to_string_lossy().into();
         // A biblioteca da Steam costuma ficar dentro de Arquivos de Programas: cada jogo dela é um programa
         let de_programas = so_por_cima(&nome_da_pasta);
@@ -316,6 +327,14 @@ fn andar(lista: &str, raizes: Vec<PathBuf>, lidas: &[String], perto: bool) -> st
         entregar(&mut novos, &mut saida, &mut remessa, primeira)?;
     }
     saida.write_all(novos.texto.as_bytes())
+}
+/// Com um jogo em tela cheia, o disco e o processador são dele. Devolve quanto esperou.
+fn esperar_o_jogo() -> Duration {
+    let desde = Instant::now();
+    while CHEIA.load(SeqCst) {
+        std::thread::sleep(Duration::from_secs(3));
+    }
+    desde.elapsed()
 }
 /// Passa para o arquivo o que já foi lido. `responde`: ainda não há lista pronta, e quem procura vê esta crescer.
 fn entregar(novos: &mut Lote, saida: &mut std::fs::File, remessa: &mut Instant, responde: bool) -> std::io::Result<()> {

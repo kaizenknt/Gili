@@ -85,6 +85,12 @@ impl Gaveta {
         self.fixos += !solta as usize;
         true
     }
+    /// Os textos, do mais novo para o mais velho; os fixados no fim.
+    pub fn textos(&self) -> Vec<String> {
+        let (fixos, novos) = self.itens.split_at(self.fixos);
+        let texto = |i: &Item| if let Item::Texto(t) = i { Some(t.clone()) } else { None };
+        novos.iter().chain(fixos).filter_map(texto).collect()
+    }
     pub fn fixados(&self) -> &[Item] {
         &self.itens[..self.fixos]
     }
