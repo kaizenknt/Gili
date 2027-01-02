@@ -3,14 +3,16 @@
 //! Os programas mandam o ícone para a primeira janela com o nome da barra do Windows. A nossa fica na frente, anota
 //! e repassa tudo para a verdadeira: nada se perde, e quando a barra do Windows volta está com todos eles.
 //! Roda numa thread só dela, porque quem manda fica esperando a resposta.
+//! Enquanto o Explorador abre, a nossa não pode existir: ele também procura a barra pelo nome, pega a nossa no lugar da
+//! dele e cai, e cai de novo cada vez que reabre.
 use crate::evento::{enviar, Evento};
 use crate::midia::Capa;
 use crate::{programas, util};
 use nucleo::dock::igual;
 use nucleo::minimizados::{cargas, de_endereco, desenho_no_batteryhub, desenho_pelo_nome, ler, qual_icone, resposta, Clique, Pedido};
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::SeqCst};
-use std::sync::Mutex;
-use std::thread::JoinHandle;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Imaging::*;
@@ -18,7 +20,8 @@ use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::ProcessStatus::EnumProcesses;
-use windows::Win32::System::Threading::GetCurrentProcessId;
+use windows::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
+use windows::Win32::System::Threading::{GetCurrentProcessId, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::Shell::{SHGetKnownFolderPath, KF_FLAG_DEFAULT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -71,10 +74,13 @@ static SERIE: AtomicU32 = AtomicU32::new(1);
 /// Os que estão no dock ou na ilha.
 static OBSERVADOS: Mutex<Vec<String>> = Mutex::new(vec![]);
 static JANELA: AtomicIsize = AtomicIsize::new(0);
+/// A barra do Windows para quem repassamos.
+static VERDADEIRA: AtomicIsize = AtomicIsize::new(0);
 /// O painel está aberto: vale a pena avisar de cada mudança.
 static ABERTO: AtomicBool = AtomicBool::new(false);
 
-pub struct Recepcao(Option<JoinHandle<()>>);
+/// Verdadeiro quando é para acabar.
+pub struct Recepcao(Arc<AtomicBool>);
 
 pub fn barra_verdadeira() -> Option<HWND> {
     let mut antes = None;
@@ -187,6 +193,11 @@ unsafe extern "system" fn janela(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
             LRESULT(r as isize)
         }
         WM_TIMER => {
+            // O Explorador reiniciou: sai da frente até ele terminar de abrir
+            if barra_verdadeira().map_or(0, |b| b.0 as isize) != VERDADEIRA.load(SeqCst) {
+                let _ = DestroyWindow(h);
+                return LRESULT(0);
+            }
             // Se a verdadeira passou para a frente, os pedidos iriam direto para ela
             if FindWindowW(w!("Shell_TrayWnd"), None).is_ok_and(|f| f != h) {
                 let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -198,6 +209,7 @@ unsafe extern "system" fn janela(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
             LRESULT(0)
         }
         WM_DESTROY => {
+            let _ = JANELA.compare_exchange(h.0 as isize, 0, SeqCst, SeqCst); // pode já haver outra
             PostQuitMessage(0);
             LRESULT(0)
         }
@@ -206,15 +218,58 @@ unsafe extern "system" fn janela(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
 }
 impl Recepcao {
     pub fn nova() -> Recepcao {
-        Recepcao(Some(std::thread::spawn(|| {
-            if let Err(e) = unsafe { rodar() } {
-                crate::util::anotar(&format!("ícones dos programas: {e}"));
+        let parar = Arc::new(AtomicBool::new(false));
+        let p = parar.clone();
+        std::thread::spawn(move || {
+            let (mut paciencia, mut antes) = (Duration::from_secs(8), None);
+            while let Some(b) = esperar(&p, &mut paciencia, &mut antes) {
+                VERDADEIRA.store(b.0 as isize, SeqCst);
+                let r = unsafe { rodar(&p) };
+                if let Err(e) = r {
+                    return crate::util::anotar(&format!("ícones dos programas: {e}"));
+                }
             }
-            JANELA.store(0, SeqCst);
-        })))
+        });
+        Recepcao(parar)
     }
 }
-unsafe fn rodar() -> Result<()> {
+/// Há quanto tempo o programa desta janela abriu.
+fn idade(h: HWND) -> Option<Duration> {
+    unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        let p = Owned::new(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?);
+        let (mut nasceu, mut x, mut y, mut z) = Default::default();
+        GetProcessTimes(*p, &mut nasceu, &mut x, &mut y, &mut z).ok()?;
+        let n = |t: FILETIME| (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64;
+        Some(Duration::from_nanos(n(GetSystemTimeAsFileTime()).saturating_sub(n(nasceu)) * 100))
+    }
+}
+/// Espera o Explorador terminar de abrir e devolve a barra dele. Nada, se é para parar.
+/// Se o de antes durou pouco, deve ter caído porque ainda não tinha terminado: espera o dobro.
+fn esperar(parar: &AtomicBool, paciencia: &mut Duration, antes: &mut Option<(isize, Instant)>) -> Option<HWND> {
+    while !parar.load(SeqCst) {
+        if let Some(b) = barra_verdadeira() {
+            if antes.is_none_or(|a| a.0 != b.0 as isize) {
+                if let Some((_, desde)) = antes.replace((b.0 as isize, Instant::now())) {
+                    let caiu = desde.elapsed() < Duration::from_secs(60);
+                    *paciencia = if caiu {
+                        (*paciencia * 2).min(Duration::from_secs(60))
+                    } else {
+                        Duration::from_secs(8)
+                    };
+                }
+            }
+            let responde = || unsafe { SendMessageTimeoutW(b, WM_NULL, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 1000, None) }.0 != 0;
+            if idade(b).is_none_or(|i| i >= *paciencia) && responde() {
+                return Some(b);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    None
+}
+unsafe fn rodar(parar: &AtomicBool) -> Result<()> {
     let instancia = GetModuleHandleW(None)?;
     let classe = w!("Shell_TrayWnd");
     RegisterClassW(&WNDCLASSW {
@@ -227,6 +282,9 @@ unsafe fn rodar() -> Result<()> {
     let ex = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT;
     let h = CreateWindowExW(ex, classe, None, WS_POPUP, 0, 0, 1, 1, None, None, Some(instancia.into()), None)?;
     JANELA.store(h.0 as isize, SeqCst);
+    if parar.load(SeqCst) {
+        return DestroyWindow(h); // quem mandou parar pode não ter visto a janela
+    }
     let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 1, 1, SWP_NOACTIVATE);
     SetCoalescableTimer(Some(h), 1, 1500, None, 500);
     crate::avisos::receber(instancia.into(), h);
@@ -240,19 +298,12 @@ unsafe fn rodar() -> Result<()> {
 }
 impl Drop for Recepcao {
     fn drop(&mut self) {
-        // A thread pode ainda estar criando a janela
-        for _ in 0..50 {
-            let h = JANELA.load(SeqCst);
-            if h != 0 {
-                let _ = unsafe { PostMessageW(Some(HWND(h as _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
-                break;
-            }
-            if self.0.as_ref().is_none_or(|t| t.is_finished()) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(4));
+        self.0.store(true, SeqCst);
+        // Sem esperar: ela pode estar repassando algo para a barra
+        let h = JANELA.load(SeqCst);
+        if h != 0 {
+            let _ = unsafe { PostMessageW(Some(HWND(h as _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
         }
-        self.0.take(); // sem esperar: ela pode estar repassando algo para a barra
         LISTA.lock().unwrap_or_else(|x| x.into_inner()).drain(..).for_each(|i| largar(&i));
     }
 }

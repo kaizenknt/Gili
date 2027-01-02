@@ -3,6 +3,10 @@
 O que estiver na primeira lista aparece na Central quando a versão sai.
 
 ## Agora
+- A ilha agora é das primeiras coisas a abrir quando você entra no Windows: a barra e o dock já estão prontos quando a área de trabalho aparece. Vale para quem usa Abrir ao ligar o Windows, no botão direito da ilha, e não precisa mexer em nada.
+- Corrigido: reiniciar o Explorador do Windows com a ilha aberta podia fazer ele cair de novo.
+
+## Versão 107
 - Música tocando pesa bem menos: as barrinhas, a capa girando e o fundo da tela da música agora andam juntos, num ritmo só, em vez de redesenhar a tela a cada atualização do monitor. Quanto mais hertz o monitor tem, maior o ganho.
 - A pesquisa do Iniciar não relê mais os discos: ela pergunta ao Windows o que mudou e corrige só aquelas pastas. Um arquivo novo aparece na hora, e o processador quase não trabalha.
 - O modo leve agora para as animações da música assim que é ligado.

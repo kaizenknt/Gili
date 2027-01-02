@@ -115,11 +115,27 @@ pub fn iniciar() {
         };
         let mut atual = conectar();
         DISPONIVEL.store(atual.is_some(), SeqCst);
+        if atual.is_none() {
+            // Logo que a pessoa entra no Windows, o som pode ainda não estar de pé
+            thread::spawn(|| {
+                for s in [2, 5, 15, 30] {
+                    thread::sleep(Duration::from_secs(s));
+                    if DISPONIVEL.load(SeqCst) {
+                        break;
+                    }
+                    pedir(Pedido::Reconectar);
+                }
+            });
+        }
         while let Ok(p) = recebe.recv() {
             if let Pedido::Reconectar = p {
                 thread::sleep(Duration::from_millis(300)); // o Windows ainda está trocando
                 if let Some(v) = atual.take() {
                     let _ = v.UnregisterControlChangeNotify(&aviso);
+                } else {
+                    // Sem som no começo, o pedido de avisos também pode não ter valido
+                    let _ = enumerador.UnregisterEndpointNotificationCallback(&ouvinte);
+                    let _ = enumerador.RegisterEndpointNotificationCallback(&ouvinte);
                 }
                 atual = conectar();
                 DISPONIVEL.store(atual.is_some(), SeqCst);

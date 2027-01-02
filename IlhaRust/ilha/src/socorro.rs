@@ -26,7 +26,7 @@ pub static AVISAR: AtomicBool = AtomicBool::new(true);
 pub static CHEIA: AtomicBool = AtomicBool::new(false);
 static ABERTO: AtomicBool = AtomicBool::new(false);
 
-fn passar_na_frente(sim: bool) {
+pub fn passar_na_frente(sim: bool) {
     let _ = unsafe { SetPriorityClass(GetCurrentProcess(), if sim { HIGH_PRIORITY_CLASS } else { NORMAL_PRIORITY_CLASS }) };
 }
 
